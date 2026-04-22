@@ -1,12 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
-import { View } from "react-native";
-import Svg, { G, Line, Path, Text as SvgText, Polygon } from "react-native-svg";
+import { PanResponder, View } from "react-native";
+import Svg, { Circle, G, Line, Path, Polygon, Text as SvgText } from "react-native-svg";
 
 import { useColors } from "@/hooks/useColors";
 
 interface Series {
   label: string;
-  values: number[]; // 0..100, length 7
+  values: number[];
   color: string;
 }
 
@@ -16,19 +16,42 @@ interface Props {
   spinning?: boolean;
 }
 
-// Pseudo-3D radar/bar isometric. We project (x, y, z) -> 2D with simple isometric.
 export function Stat3D({ series, size = 280, spinning = true }: Props) {
   const colors = useColors();
   const [angle, setAngle] = useState(0);
+  const [tilt, setTilt] = useState(0.35);
+  const [interactive, setInteractive] = useState(false);
+  const angleRef = useRef(0);
+  const tiltRef = useRef(0.35);
+  const startRef = useRef({ angle: 0, tilt: 0.35 });
+
+  useEffect(() => { angleRef.current = angle; }, [angle]);
+  useEffect(() => { tiltRef.current = tilt; }, [tilt]);
+
+  const responder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 1 || Math.abs(g.dy) > 1,
+      onPanResponderGrant: () => {
+        setInteractive(true);
+        startRef.current = { angle: angleRef.current, tilt: tiltRef.current };
+      },
+      onPanResponderMove: (_e, g) => {
+        setAngle((startRef.current.angle + g.dx * 0.7) % 360);
+        const newTilt = Math.max(-0.6, Math.min(0.9, startRef.current.tilt + g.dy * 0.004));
+        setTilt(newTilt);
+      },
+    })
+  ).current;
 
   const raf = useRef<ReturnType<typeof setInterval> | null>(null);
   useEffect(() => {
-    if (!spinning) return;
+    if (!spinning || interactive) return;
     raf.current = setInterval(() => setAngle((a) => (a + 0.6) % 360), 50);
     return () => {
       if (raf.current) clearInterval(raf.current);
     };
-  }, [spinning]);
+  }, [spinning, interactive]);
 
   const cx = size / 2;
   const cy = size / 2;
@@ -39,12 +62,10 @@ export function Stat3D({ series, size = 280, spinning = true }: Props) {
     const rad = (angle * Math.PI) / 180;
     const xr = x * Math.cos(rad) - z * Math.sin(rad);
     const zr = x * Math.sin(rad) + z * Math.cos(rad);
-    // tilt
-    const yt = y * 0.85 + zr * 0.35;
+    const yt = y * 0.85 + zr * tilt;
     return { x: cx + xr, y: cy + yt };
   }
 
-  // axis lines
   const axisLines = [];
   for (let i = 0; i < axes; i++) {
     const a = (i / axes) * Math.PI * 2;
@@ -53,26 +74,16 @@ export function Stat3D({ series, size = 280, spinning = true }: Props) {
     const top = project(x, -radius * 0.3, z);
     const bot = project(x, radius * 0.3, z);
     axisLines.push(
-      <Line
-        key={`ax${i}`}
-        x1={bot.x}
-        y1={bot.y}
-        x2={top.x}
-        y2={top.y}
-        stroke={colors.border}
-        strokeWidth={1}
-      />
+      <Line key={`ax${i}`} x1={bot.x} y1={bot.y} x2={top.x} y2={top.y} stroke={colors.border} strokeWidth={1} />
     );
   }
 
-  // floor ring
   const ringPts: string[] = [];
   for (let i = 0; i <= 64; i++) {
     const a = (i / 64) * Math.PI * 2;
     const p = project(Math.cos(a) * radius, radius * 0.3, Math.sin(a) * radius);
     ringPts.push(`${p.x},${p.y}`);
   }
-  // top ring
   const topPts: string[] = [];
   for (let i = 0; i <= 64; i++) {
     const a = (i / 64) * Math.PI * 2;
@@ -81,14 +92,14 @@ export function Stat3D({ series, size = 280, spinning = true }: Props) {
   }
 
   return (
-    <View>
+    <View {...responder.panHandlers}>
       <Svg width={size} height={size}>
         <G>
           <Polygon points={ringPts.join(" ")} fill="none" stroke={colors.border} strokeWidth={1} />
           <Polygon points={topPts.join(" ")} fill="none" stroke={colors.border} strokeWidth={1} />
           {axisLines}
           {series.map((s, si) => {
-            const pts: string[] = [];
+            const pts: { x: number; y: number; v: number; label: string }[] = [];
             for (let i = 0; i < axes; i++) {
               const a = (i / axes) * Math.PI * 2;
               const v = (s.values[i] ?? 0) / 100;
@@ -97,32 +108,26 @@ export function Stat3D({ series, size = 280, spinning = true }: Props) {
               const z = Math.sin(a) * r;
               const y = -radius * 0.3 + (1 - v) * radius * 0.6;
               const p = project(x, y, z);
-              pts.push(`${p.x},${p.y}`);
+              pts.push({ ...p, v: s.values[i] ?? 0, label: s.label });
             }
-            pts.push(pts[0]);
+            const path = `M ${pts.map((p) => `${p.x},${p.y}`).join(" L ")} Z`;
             return (
-              <Path
-                key={si}
-                d={`M ${pts.join(" L ")} Z`}
-                fill={s.color}
-                fillOpacity={0.18}
-                stroke={s.color}
-                strokeWidth={1.6}
-              />
+              <G key={si}>
+                <Path d={path} fill={s.color} fillOpacity={0.18} stroke={s.color} strokeWidth={1.6} />
+                {pts.map((p, i) => (
+                  <Circle key={i} cx={p.x} cy={p.y} r={3} fill={s.color} />
+                ))}
+              </G>
             );
           })}
           {series.map((s, si) => (
-            <SvgText
-              key={`l${si}`}
-              x={16}
-              y={20 + si * 16}
-              fill={s.color}
-              fontSize={11}
-              fontWeight="600"
-            >
+            <SvgText key={`l${si}`} x={16} y={20 + si * 16} fill={s.color} fontSize={11} fontWeight="600">
               {s.label}
             </SvgText>
           ))}
+          <SvgText x={size - 16} y={size - 10} fill={colors.mutedForeground} fontSize={9} textAnchor="end">
+            drag to rotate · {interactive ? "manual" : "auto"}
+          </SvgText>
         </G>
       </Svg>
     </View>

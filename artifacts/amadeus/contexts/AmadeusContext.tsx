@@ -28,7 +28,7 @@ import {
   Task,
   VerificationSession,
 } from "@/lib/types";
-import { KURISU_SYSTEM_PROMPT, VERIFICATION_JUDGE, VERIFICATION_PROMPT } from "@/constants/persona";
+import { KURISU_SYSTEM_PROMPT, PROACTIVE_PROMPT, VERIFICATION_JUDGE, VERIFICATION_PROMPT } from "@/constants/persona";
 
 const KEY = {
   settings: "amadeus.settings.v1",
@@ -546,29 +546,23 @@ export function AmadeusProvider({ children }: { children: React.ReactNode }) {
 
   // ---------- proactive engine ----------
   const lastNudgeRef = useRef<number>(Date.now());
+  const lastUserActivity = useRef<number>(Date.now());
   useEffect(() => {
     if (!ready) return;
-    const interval = setInterval(() => {
-      // daily reset rollover
+    // refresh activity timestamp whenever the user actually sends something
+    const lastUser = [...chat].reverse().find((m) => m.role === "user");
+    if (lastUser) lastUserActivity.current = lastUser.ts;
+  }, [ready, chat]);
+
+  useEffect(() => {
+    if (!ready) return;
+    const interval = setInterval(async () => {
       setEconomy((p) => rolloverIfNeeded(p));
-
-      // Check overdue tasks
       const now = Date.now();
-      const overdue = tasks.filter(
-        (t) => t.status === "open" && t.dueAt && t.dueAt < now
-      );
-      if (overdue.length > 0 && now - lastNudgeRef.current > 90_000) {
-        lastNudgeRef.current = now;
-        pushSystem(
-          `${overdue.length} task(s) past deadline: ${overdue
-            .slice(0, 3)
-            .map((t) => `"${t.title}"`)
-            .join(", ")}. Status, Desh? Don't make me ask twice.`,
-          { kind: "proactive" }
-        );
-      }
+      if (isStreaming) return;
 
-      // Habit window check
+      // Build current state context for an AI-driven nudge
+      const overdue = tasks.filter((t) => t.status === "open" && t.dueAt && t.dueAt < now);
       const d = new Date();
       const hh = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
       const dow = d.getDay();
@@ -576,16 +570,62 @@ export function AmadeusProvider({ children }: { children: React.ReactNode }) {
       const inWindow = habits.find(
         (h) => h.weekdays.includes(dow) && h.start <= hh && hh < h.end && h.lastCompleted !== t
       );
-      if (inWindow && now - lastNudgeRef.current > 120_000) {
-        lastNudgeRef.current = now;
-        pushSystem(
-          `Habit window active: "${inWindow.title}" (${inWindow.start}-${inWindow.end}). Move.`,
-          { kind: "proactive" }
-        );
+      const idleMs = now - lastUserActivity.current;
+
+      const shouldNudge =
+        (overdue.length > 0 && now - lastNudgeRef.current > 4 * 60_000) ||
+        (inWindow && now - lastNudgeRef.current > 5 * 60_000) ||
+        (idleMs > 8 * 60_000 && now - lastNudgeRef.current > 8 * 60_000);
+
+      if (!shouldNudge) return;
+
+      const enabled = settings.providers.some(
+        (p) => p.enabled && (p.apiKey || p.id === "ollama" || p.id === "custom")
+      );
+      if (!enabled) return;
+
+      lastNudgeRef.current = now;
+      const ctx = [
+        `Mode: ${mode}.`,
+        `Tokens: ${economy.tokens}, level ${economy.level}, penalty x${economy.penaltyMultiplier}.`,
+        overdue.length > 0
+          ? `Overdue tasks (${overdue.length}): ${overdue.slice(0, 3).map((x) => x.title).join(", ")}.`
+          : "No overdue tasks.",
+        inWindow ? `Habit window active: ${inWindow.title} (${inWindow.start}-${inWindow.end}).` : "",
+        `Idle for ~${Math.round(idleMs / 60_000)} min.`,
+      ]
+        .filter(Boolean)
+        .join(" ");
+
+      try {
+        const text = await oneShot({
+          settings,
+          intent: "speed",
+          messages: [
+            { role: "system", content: KURISU_SYSTEM_PROMPT },
+            { role: "user", content: PROACTIVE_PROMPT(ctx) },
+          ],
+        });
+        const cleaned = text.trim().replace(/^["']|["']$/g, "");
+        if (cleaned && cleaned.toUpperCase() !== "SKIP" && cleaned.length < 400) {
+          setChat((prev) => [
+            ...prev,
+            {
+              id: uid(),
+              role: "assistant",
+              content: cleaned,
+              ts: Date.now(),
+              meta: { kind: "proactive" },
+            },
+          ]);
+          rememberNode("conversation", `Kurisu (proactive): ${cleaned}`);
+        }
+      } catch {
+        // silent
       }
-    }, 30_000);
+    }, 60_000);
     return () => clearInterval(interval);
-  }, [ready, tasks, habits, pushSystem]);
+  }, [ready, isStreaming, tasks, habits, mode, economy, settings, rememberNode]);
 
   // ---------- scores ----------
   const scores = useMemo(() => {

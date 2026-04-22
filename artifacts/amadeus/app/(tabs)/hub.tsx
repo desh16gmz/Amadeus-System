@@ -52,9 +52,12 @@ export default function HubScreen() {
       </View>
 
       <View style={{ marginTop: 16, gap: 10 }}>
+        <ModuleLink href="/notes" icon="edit-3" title="Notes" subtitle="Notion-style long-form notes; Kurisu can review" />
+        <ModuleLink href="/sheet" icon="grid" title="Spreadsheet" subtitle="Live grid with formulas (=SUM, =AVG)" />
+        <ModuleLink href="/board" icon="edit-2" title="Whiteboard" subtitle="Free-form drawing canvas" />
         <ModuleLink href="/finance" icon="trending-up" title="Finance" subtitle="NexPlus income & expenses (read-only, no payments)" />
         <ModuleLink href="/store" icon="gift" title="Reward Store" subtitle="Spend tokens on game time, breaks, snacks" />
-        <ModuleLink href="/files" icon="file-text" title="Files & Notes" subtitle="PDFs, txt, images — Kurisu reads them" />
+        <ModuleLink href="/files" icon="file-text" title="Files & Imports" subtitle="Paste PDFs/text, attach images" />
         <ModuleLink href="/memory" icon="database" title="Memory Graph" subtitle="What Kurisu remembers about you" />
         <ModuleLink href="/settings" icon="settings" title="Providers & API Keys" subtitle="Gemini, Groq, OpenRouter, Custom, Ollama" />
       </View>

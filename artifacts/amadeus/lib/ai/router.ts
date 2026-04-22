@@ -12,9 +12,7 @@ export interface ProviderConfig {
 
 export interface RouterSettings {
   providers: ProviderConfig[];
-  // ordered preference. router walks list, falls back on failure.
   order: ProviderId[];
-  // routing intent override. "speed" prefers groq, "reason" prefers gemini.
   intent?: "speed" | "reason" | "auto";
 }
 
@@ -30,6 +28,11 @@ const DEFAULT_MODELS: Record<ProviderId, string> = {
   custom: "gpt-4o-mini",
   ollama: "llama3.2",
 };
+
+// Hard stop sequences to prevent the model from continuing as Desh or
+// inventing multi-turn dialogues.
+const STOP_SEQUENCES = ["\nDesh:", "Desh:", "\nKurisu:", "Kurisu:", "\nMe:", "Me:", "\nUser:", "User:"];
+const MAX_TOKENS = 600;
 
 export function defaultSettings(): RouterSettings {
   return {
@@ -59,7 +62,9 @@ export class RouterError extends Error {
 }
 
 function pickOrder(s: RouterSettings, intent?: "speed" | "reason"): ProviderId[] {
-  const enabled = new Set(s.providers.filter((p) => p.enabled && (p.apiKey || p.id === "ollama" || p.id === "custom")).map((p) => p.id));
+  const enabled = new Set(
+    s.providers.filter((p) => p.enabled && (p.apiKey || p.id === "ollama" || p.id === "custom")).map((p) => p.id)
+  );
   let order = s.order.filter((id) => enabled.has(id));
   const eff = intent ?? s.intent ?? "auto";
   if (eff === "speed") order = ["groq", ...order.filter((x) => x !== "groq")];
@@ -80,10 +85,7 @@ export function streamChat(opts: {
 
   const done = (async (): Promise<{ provider: ProviderId; text: string }> => {
     if (order.length === 0) {
-      throw new RouterError(
-        "No AI provider configured. Add an API key in Settings.",
-        []
-      );
+      throw new RouterError("No AI provider configured. Add an API key in Settings.", []);
     }
     for (const id of order) {
       const cfg = opts.settings.providers.find((p) => p.id === id)!;
@@ -95,7 +97,6 @@ export function streamChat(opts: {
         const msg = err instanceof Error ? err.message : String(err);
         if (controller.signal.aborted) throw err;
         providerErrors.push({ provider: id, error: msg });
-        // try next
       }
     }
     throw new RouterError("All providers failed.", providerErrors);
@@ -163,6 +164,18 @@ async function runProvider(
   }
 }
 
+// Trim runaway role-play in case the model still outputs a "Desh:" continuation
+function sanitize(s: string): string {
+  let out = s;
+  for (const stop of STOP_SEQUENCES) {
+    const i = out.indexOf(stop);
+    if (i >= 0) out = out.slice(0, i);
+  }
+  // strip stage-direction asterisks like *smirks* or *(leaning forward)*
+  out = out.replace(/\*\([^*]*\)\*/g, "").replace(/\*[^*\n]{1,80}\*/g, "");
+  return out;
+}
+
 async function openAICompat(opts: {
   url: string;
   apiKey?: string;
@@ -185,22 +198,40 @@ async function openAICompat(opts: {
       model: opts.model,
       stream: true,
       messages: opts.messages,
+      temperature: 0.7,
+      max_tokens: MAX_TOKENS,
+      stop: STOP_SEQUENCES,
     }),
   });
   if (!res.ok || !res.body) {
     const t = await safeText(res);
     throw new Error(`HTTP ${res.status}: ${t.slice(0, 200)}`);
   }
-  return readSSE(res.body, (data) => {
+  let assembled = "";
+  let stopped = false;
+  await readSSE(res.body, (data) => {
+    if (stopped) return;
     if (data === "[DONE]") return;
     try {
       const json = JSON.parse(data);
       const delta = json?.choices?.[0]?.delta?.content;
-      if (typeof delta === "string" && delta.length > 0) opts.onChunk(delta);
+      if (typeof delta === "string" && delta.length > 0) {
+        assembled += delta;
+        const cleaned = sanitize(assembled);
+        if (cleaned.length < assembled.length) {
+          // We hit a stop sequence mid-stream — emit only the new clean portion and halt.
+          const newPortion = cleaned.slice(assembled.length - delta.length - (assembled.length - cleaned.length));
+          // Simpler: just signal stop and do nothing else.
+          stopped = true;
+          return;
+        }
+        opts.onChunk(delta);
+      }
     } catch {
       // ignore malformed
     }
   });
+  return sanitize(assembled);
 }
 
 async function ollamaChat(opts: {
@@ -214,13 +245,19 @@ async function ollamaChat(opts: {
     method: "POST",
     signal: opts.signal,
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ model: opts.model, stream: true, messages: opts.messages }),
+    body: JSON.stringify({
+      model: opts.model,
+      stream: true,
+      messages: opts.messages,
+      options: { num_predict: MAX_TOKENS, stop: STOP_SEQUENCES, temperature: 0.7 },
+    }),
   });
   if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
   const reader = (res.body as ReadableStream<Uint8Array>).getReader();
   const decoder = new TextDecoder();
   let buf = "";
-  let full = "";
+  let assembled = "";
+  let stopped = false;
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
@@ -229,12 +266,17 @@ async function ollamaChat(opts: {
     while ((idx = buf.indexOf("\n")) >= 0) {
       const line = buf.slice(0, idx).trim();
       buf = buf.slice(idx + 1);
-      if (!line) continue;
+      if (!line || stopped) continue;
       try {
         const j = JSON.parse(line);
         const piece = j?.message?.content;
         if (typeof piece === "string" && piece.length) {
-          full += piece;
+          assembled += piece;
+          const cleaned = sanitize(assembled);
+          if (cleaned.length < assembled.length) {
+            stopped = true;
+            continue;
+          }
           opts.onChunk(piece);
         }
       } catch {
@@ -242,7 +284,7 @@ async function ollamaChat(opts: {
       }
     }
   }
-  return full;
+  return sanitize(assembled);
 }
 
 async function geminiStream(opts: {
@@ -268,32 +310,48 @@ async function geminiStream(opts: {
     body: JSON.stringify({
       contents,
       systemInstruction: sys ? { parts: [{ text: sys }] } : undefined,
+      generationConfig: {
+        temperature: 0.7,
+        maxOutputTokens: MAX_TOKENS,
+        stopSequences: STOP_SEQUENCES,
+      },
     }),
   });
   if (!res.ok || !res.body) {
     const t = await safeText(res);
     throw new Error(`HTTP ${res.status}: ${t.slice(0, 200)}`);
   }
-  return readSSE(res.body, (data) => {
+  let assembled = "";
+  let stopped = false;
+  await readSSE(res.body, (data) => {
+    if (stopped) return;
     try {
       const j = JSON.parse(data);
       const parts = j?.candidates?.[0]?.content?.parts;
       if (Array.isArray(parts)) {
         for (const p of parts) {
-          if (typeof p?.text === "string" && p.text.length) opts.onChunk(p.text);
+          if (typeof p?.text === "string" && p.text.length) {
+            assembled += p.text;
+            const cleaned = sanitize(assembled);
+            if (cleaned.length < assembled.length) {
+              stopped = true;
+              return;
+            }
+            opts.onChunk(p.text);
+          }
         }
       }
     } catch {
       // ignore
     }
   });
+  return sanitize(assembled);
 }
 
-async function readSSE(body: ReadableStream<Uint8Array> | unknown, onData: (d: string) => void): Promise<string> {
+async function readSSE(body: ReadableStream<Uint8Array> | unknown, onData: (d: string) => void): Promise<void> {
   const reader = (body as ReadableStream<Uint8Array>).getReader();
   const decoder = new TextDecoder();
   let buf = "";
-  let collected = "";
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
@@ -306,14 +364,9 @@ async function readSSE(body: ReadableStream<Uint8Array> | unknown, onData: (d: s
       if (!line.startsWith("data:")) continue;
       const data = line.slice(5).trim();
       if (!data) continue;
-      const before = collected;
       onData(data);
-      // capture deltas via a side channel: re-call onData wrapper by patching collected externally?
-      // Instead, intercept by string extraction inside helpers above. We collect via outer wrappers.
-      void before;
     }
   }
-  return collected;
 }
 
 async function safeText(res: { text: () => Promise<string> } | Response): Promise<string> {
@@ -324,7 +377,6 @@ async function safeText(res: { text: () => Promise<string> } | Response): Promis
   }
 }
 
-// One-shot non-streaming chat for verification judging
 export async function oneShot(opts: {
   settings: RouterSettings;
   messages: ChatMessage[];
@@ -340,5 +392,5 @@ export async function oneShot(opts: {
     },
   });
   await h.done;
-  return full;
+  return sanitize(full);
 }

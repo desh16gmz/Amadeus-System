@@ -1,4 +1,5 @@
 import { Image } from "expo-image";
+import { useRouter } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
 import {
   Animated,
@@ -8,6 +9,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -20,7 +22,8 @@ const SIZE = 64;
 export function KurisuOverlay() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { isStreaming, voiceLevel, chat, pushSystem } = useAmadeus();
+  const router = useRouter();
+  const { isStreaming, voiceLevel, chat, sendUser, abort, activeProvider } = useAmadeus();
   const dim = Dimensions.get("window");
 
   const pan = useRef(
@@ -28,14 +31,16 @@ export function KurisuOverlay() {
   ).current;
   const [docked, setDocked] = useState<"left" | "right" | null>("right");
   const [peek, setPeek] = useState<string | null>(null);
+  const [miniOpen, setMiniOpen] = useState(false);
+  const [miniInput, setMiniInput] = useState("");
+  const [didDrag, setDidDrag] = useState(false);
   const offset = useRef({ x: 0, y: 0 });
 
   // surface latest assistant or system "proactive" line briefly
   useEffect(() => {
     const last = [...chat].reverse().find((m) => m.role !== "user");
-    if (!last) return;
-    if (last.pending) return;
-    setPeek(last.content.slice(0, 90));
+    if (!last || last.pending) return;
+    setPeek(last.content.slice(0, 110));
     const t = setTimeout(() => setPeek(null), 4500);
     return () => clearTimeout(t);
   }, [chat]);
@@ -56,9 +61,9 @@ export function KurisuOverlay() {
   const responder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: (_e, g) =>
-        Math.abs(g.dx) > 2 || Math.abs(g.dy) > 2,
+      onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 6 || Math.abs(g.dy) > 6,
       onPanResponderGrant: () => {
+        setDidDrag(false);
         offset.current = {
           // @ts-expect-error animated value internal
           x: pan.x._value,
@@ -68,6 +73,7 @@ export function KurisuOverlay() {
         setDocked(null);
       },
       onPanResponderMove: (_e, g) => {
+        if (Math.abs(g.dx) > 6 || Math.abs(g.dy) > 6) setDidDrag(true);
         pan.setValue({ x: offset.current.x + g.dx, y: offset.current.y + g.dy });
       },
       onPanResponderRelease: (_e, g) => {
@@ -77,6 +83,23 @@ export function KurisuOverlay() {
       },
     })
   ).current;
+
+  const onTap = () => {
+    if (didDrag) {
+      setDidDrag(false);
+      return;
+    }
+    setMiniOpen((v) => !v);
+  };
+
+  const sendMini = async () => {
+    const t = miniInput.trim();
+    if (!t) return;
+    setMiniInput("");
+    await sendUser(t);
+  };
+
+  const lastAssistant = [...chat].reverse().find((m) => m.role === "assistant");
 
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFillObject}>
@@ -93,13 +116,14 @@ export function KurisuOverlay() {
             ...Platform.select({
               ios: { shadowOpacity: isStreaming ? 0.6 : 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 0 } },
               android: { elevation: 8 },
-              default: {},
+              default: { boxShadow: isStreaming ? `0 0 16px ${colors.primary}` : "none" },
             }),
           },
         ]}
       >
         <Pressable
-          onPress={() => pushSystem("AMADEUS link active. Speak, Desh.")}
+          onPress={onTap}
+          onLongPress={() => router.push("/")}
           style={{ width: SIZE, height: SIZE, alignItems: "center", justifyContent: "center" }}
         >
           <Image
@@ -114,32 +138,81 @@ export function KurisuOverlay() {
             transition={200}
           />
           {isStreaming ? (
-            <View
-              pointerEvents="none"
-              style={[styles.pulse, { borderColor: colors.primary }]}
-            />
+            <View pointerEvents="none" style={[styles.pulse, { borderColor: colors.primary }]} />
           ) : null}
         </Pressable>
       </Animated.View>
 
-      {peek ? (
+      {peek && !miniOpen ? (
         <View
           pointerEvents="none"
           style={[
             styles.peek,
-            {
-              top: Math.max(insets.top + 8, 60),
-              backgroundColor: colors.card,
-              borderColor: colors.border,
-            },
+            { top: Math.max(insets.top + 8, 60), backgroundColor: colors.card, borderColor: colors.border },
           ]}
         >
-          <Text style={{ color: colors.foreground, fontSize: 12, fontFamily: "Inter_500Medium" }}>
-            Kurisu
+          <Text style={{ color: colors.primary, fontSize: 10, fontFamily: "Inter_600SemiBold", letterSpacing: 1 }}>
+            KURISU
           </Text>
-          <Text style={{ color: colors.mutedForeground, fontSize: 12 }} numberOfLines={2}>
+          <Text style={{ color: colors.foreground, fontSize: 12, marginTop: 2 }} numberOfLines={3}>
             {peek}
           </Text>
+        </View>
+      ) : null}
+
+      {miniOpen ? (
+        <View
+          style={[
+            styles.mini,
+            { backgroundColor: colors.card, borderColor: colors.border, top: insets.top + 12 },
+          ]}
+        >
+          <View style={styles.miniHeader}>
+            <View style={[styles.dot, { backgroundColor: isStreaming ? colors.primary : colors.success }]} />
+            <Text style={{ color: colors.foreground, fontSize: 12, fontFamily: "Inter_600SemiBold" }}>
+              Kurisu · {isStreaming ? activeProvider?.toUpperCase() || "ROUTING" : "STANDBY"}
+            </Text>
+            <View style={{ flex: 1 }} />
+            <Pressable onPress={() => router.push("/")} style={{ padding: 6 }}>
+              <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>Open</Text>
+            </Pressable>
+            <Pressable onPress={() => setMiniOpen(false)} style={{ padding: 6 }}>
+              <Text style={{ color: colors.mutedForeground, fontSize: 14 }}>×</Text>
+            </Pressable>
+          </View>
+          <View style={styles.miniBody}>
+            <Text style={{ color: colors.foreground, fontSize: 13, lineHeight: 18 }} numberOfLines={6}>
+              {lastAssistant?.content || "AMADEUS link active. Speak."}
+            </Text>
+          </View>
+          <View style={[styles.miniInputRow, { borderTopColor: colors.border }]}>
+            <TextInput
+              value={miniInput}
+              onChangeText={setMiniInput}
+              placeholder="Quick message..."
+              placeholderTextColor={colors.mutedForeground}
+              style={{
+                flex: 1,
+                color: colors.foreground,
+                backgroundColor: colors.input,
+                borderRadius: 10,
+                paddingHorizontal: 10,
+                paddingVertical: 8,
+                fontSize: 13,
+              }}
+              onSubmitEditing={sendMini}
+              returnKeyType="send"
+            />
+            {isStreaming ? (
+              <Pressable onPress={abort} style={{ padding: 8 }}>
+                <Text style={{ color: colors.destructive, fontSize: 12 }}>Stop</Text>
+              </Pressable>
+            ) : (
+              <Pressable onPress={sendMini} style={{ padding: 8 }}>
+                <Text style={{ color: colors.primary, fontSize: 12, fontFamily: "Inter_600SemiBold" }}>Send</Text>
+              </Pressable>
+            )}
+          </View>
         </View>
       ) : null}
     </View>
@@ -167,9 +240,34 @@ const styles = StyleSheet.create({
   peek: {
     position: "absolute",
     left: 16,
-    right: 16,
+    right: 96,
     padding: 10,
     borderRadius: 12,
     borderWidth: 1,
+  },
+  mini: {
+    position: "absolute",
+    left: 16,
+    right: 16,
+    borderRadius: 14,
+    borderWidth: 1,
+    overflow: "hidden",
+  },
+  miniHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  dot: { width: 6, height: 6, borderRadius: 3 },
+  miniBody: { paddingHorizontal: 12, paddingBottom: 10, minHeight: 40 },
+  miniInputRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderTopWidth: 1,
+    gap: 4,
   },
 });
