@@ -1,0 +1,14 @@
+uploads = []
+outputs = []
+
+[[generated]]
+id = "OB6_a07NKFpRheG9mrPHk"
+uri = "file://artifacts/amadeus/assets/images/icon.png"
+type = "image"
+title = "generated_image"
+
+[[generated]]
+id = "cmOyZnP4kCqFj9WztHL__"
+uri = "file://artifacts/amadeus/assets/images/kurisu.png"
+type = "image"
+title = "generated_image"

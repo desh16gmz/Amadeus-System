@@ -1,0 +1,27 @@
+kind = "mobile"
+previewPath = "/"
+title = "AMADEUS"
+version = "1.0.0"
+id = "artifacts/amadeus"
+router = "expo-domain"
+
+[[integratedSkills]]
+name = "expo"
+version = "1.0.0"
+
+[[services]]
+ensurePreviewReachable = "/status"
+name = "expo"
+paths = [ "/" ]
+localPort = 24129
+
+[services.development]
+run = "pnpm --filter @workspace/amadeus run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/amadeus", "run", "build" ]
+run = [ "pnpm", "--filter", "@workspace/amadeus", "run", "serve" ]
+
+[services.env]
+PORT = "24129"
+BASE_PATH = "/"

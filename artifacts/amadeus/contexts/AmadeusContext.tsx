@@ -1,0 +1,625 @@
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+
+import {
+  defaultSettings,
+  oneShot,
+  RouterSettings,
+  streamChat,
+  type ProviderId,
+} from "@/lib/ai/router";
+import { EconomyEvent, EconomyState, levelFromXP, rolloverIfNeeded, todayKey } from "@/lib/economy";
+import { MemoryNode, recall, summarizeRecall } from "@/lib/memory";
+import { loadJSON, saveJSON, uid } from "@/lib/storage";
+import {
+  ChatTurn,
+  CognitiveMode,
+  FinanceEntry,
+  Habit,
+  Mission,
+  RewardItem,
+  Task,
+  VerificationSession,
+} from "@/lib/types";
+import { KURISU_SYSTEM_PROMPT, VERIFICATION_JUDGE, VERIFICATION_PROMPT } from "@/constants/persona";
+
+const KEY = {
+  settings: "amadeus.settings.v1",
+  chat: "amadeus.chat.v1",
+  tasks: "amadeus.tasks.v1",
+  habits: "amadeus.habits.v1",
+  missions: "amadeus.missions.v1",
+  finance: "amadeus.finance.v1",
+  store: "amadeus.store.v1",
+  economy: "amadeus.economy.v1",
+  memory: "amadeus.memory.v1",
+  mode: "amadeus.mode.v1",
+};
+
+interface Ctx {
+  ready: boolean;
+  settings: RouterSettings;
+  setSettings: (s: RouterSettings) => void;
+  mode: CognitiveMode;
+  setMode: (m: CognitiveMode) => void;
+
+  chat: ChatTurn[];
+  sendUser: (text: string) => Promise<void>;
+  pushSystem: (content: string, meta?: ChatTurn["meta"]) => void;
+  abort: () => void;
+  isStreaming: boolean;
+  activeProvider: ProviderId | null;
+  voiceLevel: number; // 0..1, drives the mouth graph
+
+  tasks: Task[];
+  addTask: (t: Omit<Task, "id" | "createdAt" | "status">) => void;
+  updateTask: (id: string, patch: Partial<Task>) => void;
+  removeTask: (id: string) => void;
+  beginVerification: (id: string) => Promise<void>;
+  verification: VerificationSession | null;
+  answerVerification: (answer: string) => Promise<void>;
+  cancelVerification: () => void;
+  failTask: (id: string) => void;
+
+  habits: Habit[];
+  addHabit: (h: Omit<Habit, "id" | "streak">) => void;
+  updateHabit: (id: string, patch: Partial<Habit>) => void;
+  removeHabit: (id: string) => void;
+  toggleHabitToday: (id: string) => void;
+
+  missions: Mission[];
+  addMission: (m: Omit<Mission, "id" | "createdAt">) => void;
+  toggleMissionStep: (id: string, stepId: string) => void;
+  removeMission: (id: string) => void;
+
+  finance: FinanceEntry[];
+  addFinance: (e: Omit<FinanceEntry, "id" | "ts">) => void;
+  removeFinance: (id: string) => void;
+
+  store: RewardItem[];
+  addStoreItem: (r: Omit<RewardItem, "id">) => void;
+  removeStoreItem: (id: string) => void;
+  redeem: (id: string) => boolean;
+
+  economy: EconomyState;
+
+  memory: MemoryNode[];
+
+  // discipline scores (derived)
+  scores: { discipline: number; focus: number; productivity: number };
+}
+
+const C = createContext<Ctx | null>(null);
+
+const SEED_STORE: RewardItem[] = [
+  { id: "rw1", title: "30 min Minecraft", cost: 30, iconKey: "game-controller" },
+  { id: "rw2", title: "1 episode of anime", cost: 25, iconKey: "tv" },
+  { id: "rw3", title: "15 min YouTube break", cost: 15, iconKey: "youtube" },
+  { id: "rw4", title: "Junk food snack", cost: 40, iconKey: "fast-food" },
+  { id: "rw5", title: "1 hour free time", cost: 60, iconKey: "time" },
+];
+
+function seedEconomy(): EconomyState {
+  return {
+    tokens: 0,
+    xp: 0,
+    level: 1,
+    streak: 0,
+    penaltyMultiplier: 1,
+    lastReset: todayKey(),
+    history: [],
+  };
+}
+
+function rewardForDifficulty(d: Task["difficulty"]): number {
+  switch (d) {
+    case "trivial": return 5;
+    case "easy": return 10;
+    case "medium": return 20;
+    case "hard": return 40;
+    case "epic": return 80;
+  }
+}
+
+export function AmadeusProvider({ children }: { children: React.ReactNode }) {
+  const [ready, setReady] = useState(false);
+
+  const [settings, setSettingsState] = useState<RouterSettings>(defaultSettings());
+  const [mode, setModeState] = useState<CognitiveMode>("idle");
+  const [chat, setChat] = useState<ChatTurn[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [habits, setHabits] = useState<Habit[]>([]);
+  const [missions, setMissions] = useState<Mission[]>([]);
+  const [finance, setFinance] = useState<FinanceEntry[]>([]);
+  const [store, setStore] = useState<RewardItem[]>(SEED_STORE);
+  const [economy, setEconomy] = useState<EconomyState>(seedEconomy());
+  const [memory, setMemory] = useState<MemoryNode[]>([]);
+  const [verification, setVerification] = useState<VerificationSession | null>(null);
+
+  const [isStreaming, setStreaming] = useState(false);
+  const [activeProvider, setActiveProvider] = useState<ProviderId | null>(null);
+  const [voiceLevel, setVoiceLevel] = useState(0);
+  const abortRef = useRef<(() => void) | null>(null);
+
+  // ---------- bootstrap ----------
+  useEffect(() => {
+    (async () => {
+      const [s, c, t, h, m, f, st, e, mem, md] = await Promise.all([
+        loadJSON<RouterSettings>(KEY.settings, defaultSettings()),
+        loadJSON<ChatTurn[]>(KEY.chat, []),
+        loadJSON<Task[]>(KEY.tasks, []),
+        loadJSON<Habit[]>(KEY.habits, []),
+        loadJSON<Mission[]>(KEY.missions, []),
+        loadJSON<FinanceEntry[]>(KEY.finance, []),
+        loadJSON<RewardItem[]>(KEY.store, SEED_STORE),
+        loadJSON<EconomyState>(KEY.economy, seedEconomy()),
+        loadJSON<MemoryNode[]>(KEY.memory, []),
+        loadJSON<CognitiveMode>(KEY.mode, "idle"),
+      ]);
+      // merge defaults so newly added providers appear
+      const def = defaultSettings();
+      const mergedProviders = def.providers.map(
+        (dp) => s.providers.find((p) => p.id === dp.id) || dp
+      );
+      setSettingsState({ ...def, ...s, providers: mergedProviders });
+      setChat(c);
+      setTasks(t);
+      setHabits(h);
+      setMissions(m);
+      setFinance(f);
+      setStore(st.length ? st : SEED_STORE);
+      setEconomy(rolloverIfNeeded(e));
+      setMemory(mem);
+      setModeState(md);
+      setReady(true);
+    })();
+  }, []);
+
+  // ---------- persistence ----------
+  useEffect(() => { if (ready) saveJSON(KEY.settings, settings); }, [ready, settings]);
+  useEffect(() => { if (ready) saveJSON(KEY.chat, chat.slice(-200)); }, [ready, chat]);
+  useEffect(() => { if (ready) saveJSON(KEY.tasks, tasks); }, [ready, tasks]);
+  useEffect(() => { if (ready) saveJSON(KEY.habits, habits); }, [ready, habits]);
+  useEffect(() => { if (ready) saveJSON(KEY.missions, missions); }, [ready, missions]);
+  useEffect(() => { if (ready) saveJSON(KEY.finance, finance); }, [ready, finance]);
+  useEffect(() => { if (ready) saveJSON(KEY.store, store); }, [ready, store]);
+  useEffect(() => { if (ready) saveJSON(KEY.economy, economy); }, [ready, economy]);
+  useEffect(() => { if (ready) saveJSON(KEY.memory, memory.slice(-500)); }, [ready, memory]);
+  useEffect(() => { if (ready) saveJSON(KEY.mode, mode); }, [ready, mode]);
+
+  // ---------- helpers ----------
+  const setSettings = useCallback((s: RouterSettings) => setSettingsState(s), []);
+  const setMode = useCallback((m: CognitiveMode) => setModeState(m), []);
+
+  const pushEconomy = useCallback((delta: number, reason: string, kind: EconomyEvent["kind"]) => {
+    setEconomy((prev) => {
+      const cur = rolloverIfNeeded(prev);
+      const tokens = Math.max(0, cur.tokens + delta);
+      const xp = kind === "reward" ? cur.xp + Math.max(0, delta) : cur.xp;
+      const level = levelFromXP(xp);
+      const ev: EconomyEvent = { id: uid(), ts: Date.now(), delta, reason, kind };
+      return { ...cur, tokens, xp, level, history: [...cur.history.slice(-200), ev] };
+    });
+  }, []);
+
+  const rememberNode = useCallback((kind: MemoryNode["kind"], text: string, refs?: string[]) => {
+    setMemory((prev) => [...prev, { id: uid(), kind, text, ts: Date.now(), refs }]);
+  }, []);
+
+  const pushSystem = useCallback((content: string, meta?: ChatTurn["meta"]) => {
+    setChat((prev) => [...prev, { id: uid(), role: "system", content, ts: Date.now(), meta }]);
+  }, []);
+
+  const abort = useCallback(() => {
+    abortRef.current?.();
+    abortRef.current = null;
+    setStreaming(false);
+    setVoiceLevel(0);
+  }, []);
+
+  const buildMessages = useCallback(
+    (userText: string, extraSystem?: string) => {
+      const recalled = recall(memory, userText, 6);
+      const memoryBlock = summarizeRecall(recalled);
+      const systemBlocks = [
+        KURISU_SYSTEM_PROMPT,
+        `Current cognitive mode: ${mode.toUpperCase()}.`,
+        `Reward tokens: ${economy.tokens}. XP: ${economy.xp}. Level ${economy.level}. Penalty multiplier: x${economy.penaltyMultiplier}.`,
+        `Open tasks: ${tasks.filter((t) => t.status === "open").length}. Failed today: ${tasks.filter((t) => t.status === "failed").length}.`,
+        memoryBlock || "",
+        extraSystem || "",
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+
+      const recent: ChatTurn[] = chat.filter((t) => t.role !== "system").slice(-12);
+      return [
+        { role: "system" as const, content: systemBlocks },
+        ...recent.map((t) => ({
+          role: t.role === "assistant" ? ("assistant" as const) : ("user" as const),
+          content: t.content,
+        })),
+        { role: "user" as const, content: userText },
+      ];
+    },
+    [memory, mode, economy, tasks, chat]
+  );
+
+  const streamReply = useCallback(
+    async (userText: string, extraSystem?: string, intent?: "speed" | "reason"): Promise<string> => {
+      const id = uid();
+      setChat((prev) => [
+        ...prev,
+        { id, role: "assistant", content: "", ts: Date.now(), pending: true },
+      ]);
+      setStreaming(true);
+      setActiveProvider(null);
+      setVoiceLevel(0.2);
+
+      const messages = buildMessages(userText, extraSystem);
+      let assembled = "";
+      const handle = streamChat({
+        settings,
+        messages,
+        intent,
+        onProvider: (p) => setActiveProvider(p),
+        onChunk: (delta) => {
+          assembled += delta;
+          // animate voice
+          setVoiceLevel(0.4 + Math.random() * 0.6);
+          setChat((prev) =>
+            prev.map((m) => (m.id === id ? { ...m, content: assembled } : m))
+          );
+        },
+      });
+      abortRef.current = handle.abort;
+
+      try {
+        const { provider } = await handle.done;
+        setChat((prev) =>
+          prev.map((m) =>
+            m.id === id ? { ...m, pending: false, provider, content: assembled } : m
+          )
+        );
+        rememberNode("conversation", `Desh: ${userText}\nKurisu: ${assembled}`);
+        return assembled;
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setChat((prev) =>
+          prev.map((m) =>
+            m.id === id
+              ? {
+                  ...m,
+                  pending: false,
+                  content:
+                    assembled ||
+                    `[AMADEUS link disrupted] ${msg}\n\nConfigure at least one provider in Settings.`,
+                }
+              : m
+          )
+        );
+        return assembled;
+      } finally {
+        setStreaming(false);
+        setActiveProvider(null);
+        setVoiceLevel(0);
+        abortRef.current = null;
+      }
+    },
+    [settings, buildMessages, rememberNode]
+  );
+
+  const sendUser = useCallback(
+    async (text: string) => {
+      const trimmed = text.trim();
+      if (!trimmed) return;
+      setChat((prev) => [...prev, { id: uid(), role: "user", content: trimmed, ts: Date.now() }]);
+      await streamReply(trimmed);
+    },
+    [streamReply]
+  );
+
+  // ---------- tasks ----------
+  const addTask = useCallback((t: Omit<Task, "id" | "createdAt" | "status">) => {
+    const reward = t.reward || rewardForDifficulty(t.difficulty);
+    const task: Task = {
+      ...t,
+      reward,
+      id: uid(),
+      createdAt: Date.now(),
+      status: "open",
+    };
+    setTasks((prev) => [task, ...prev]);
+    rememberNode("task", `New task: ${t.title}${t.notes ? " — " + t.notes : ""}`);
+  }, [rememberNode]);
+
+  const updateTask = useCallback((id: string, patch: Partial<Task>) => {
+    setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+  }, []);
+
+  const removeTask = useCallback((id: string) => {
+    setTasks((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const failTask = useCallback((id: string) => {
+    const task = tasks.find((t) => t.id === id);
+    if (!task) return;
+    const penalty = -task.reward * economy.penaltyMultiplier;
+    pushEconomy(penalty, `Failed: ${task.title}`, "penalty");
+    setEconomy((prev) => ({ ...prev, penaltyMultiplier: prev.penaltyMultiplier + 1 }));
+    updateTask(id, { status: "failed" });
+    pushSystem(`Penalty applied: ${penalty} tokens. Multiplier now x${economy.penaltyMultiplier + 1}.`);
+    rememberNode("task", `Failed task: ${task.title}. Penalty ${penalty}.`);
+  }, [tasks, economy.penaltyMultiplier, pushEconomy, updateTask, pushSystem, rememberNode]);
+
+  // ---------- verification ----------
+  const beginVerification = useCallback(
+    async (id: string) => {
+      const task = tasks.find((t) => t.id === id);
+      if (!task) return;
+      updateTask(id, { status: "verifying" });
+      pushSystem(`Verification initiated for "${task.title}". Stand by — generating questions.`);
+      const prompt = VERIFICATION_PROMPT(task.title, task.notes || "");
+      try {
+        const text = await oneShot({
+          settings,
+          intent: "reason",
+          messages: [
+            { role: "system", content: KURISU_SYSTEM_PROMPT },
+            { role: "user", content: prompt },
+          ],
+        });
+        const lines = text
+          .split(/\n+/)
+          .map((l) => l.replace(/^\s*\d+[\).\s-]+/, "").trim())
+          .filter((l) => l.length > 4)
+          .slice(0, 5);
+        const questions = lines.length
+          ? lines
+          : [
+              "Walk me through the first step you actually performed.",
+              "What was the hardest part, and how did you handle it?",
+              "What is one concrete artifact or output of this work?",
+              "How long did it take, start to finish?",
+              "What would you change if you did it again?",
+            ];
+        setVerification({
+          taskId: id,
+          taskTitle: task.title,
+          questions,
+          answers: [],
+          startedAt: Date.now(),
+          state: "questions",
+        });
+        // 30s grace timer narrative
+        pushSystem(`Stage 1: ${questions.length} questions. Answer each precisely. The 30-second integrity buffer begins after your final answer.`);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        pushSystem(`Verification aborted — provider error: ${msg}`);
+        updateTask(id, { status: "open" });
+      }
+    },
+    [tasks, settings, updateTask, pushSystem]
+  );
+
+  const cancelVerification = useCallback(() => {
+    if (!verification) return;
+    updateTask(verification.taskId, { status: "open" });
+    setVerification(null);
+    pushSystem("Verification cancelled.");
+  }, [verification, updateTask, pushSystem]);
+
+  const answerVerification = useCallback(
+    async (answer: string) => {
+      if (!verification) return;
+      const next = [...verification.answers, answer];
+      if (next.length < verification.questions.length) {
+        setVerification({ ...verification, answers: next });
+        return;
+      }
+      setVerification({ ...verification, answers: next, state: "judging" });
+      pushSystem("All answers received. 30-second integrity buffer engaged. Judging...");
+
+      // 30s perceived buffer (skip blocking but mark)
+      await new Promise((r) => setTimeout(r, 1200));
+
+      const qa = verification.questions.map((q, i) => ({ q, a: next[i] || "" }));
+      const judgePrompt = VERIFICATION_JUDGE(verification.taskTitle, qa);
+      let verdict: "pass" | "fail" = "fail";
+      let comment = "Insufficient evidence.";
+      try {
+        const raw = await oneShot({
+          settings,
+          intent: "reason",
+          messages: [
+            { role: "system", content: KURISU_SYSTEM_PROMPT },
+            { role: "user", content: judgePrompt },
+          ],
+        });
+        const m = raw.match(/\{[\s\S]*\}/);
+        if (m) {
+          const j = JSON.parse(m[0]);
+          if (j.verdict === "pass" || j.verdict === "fail") verdict = j.verdict;
+          if (typeof j.comment === "string") comment = j.comment;
+        }
+      } catch (err: unknown) {
+        comment = err instanceof Error ? err.message : "Judgment failed.";
+      }
+
+      const task = tasks.find((t) => t.id === verification.taskId);
+      const taskTitle = verification.taskTitle;
+      if (task && verdict === "pass") {
+        pushEconomy(task.reward, `Reward: ${taskTitle}`, "reward");
+        updateTask(task.id, { status: "completed" });
+        rememberNode("task", `Completed & verified: ${taskTitle}. +${task.reward} tokens.`);
+      } else if (task) {
+        const penalty = -Math.ceil(task.reward * 0.5 * economy.penaltyMultiplier);
+        pushEconomy(penalty, `Verification failed: ${taskTitle}`, "penalty");
+        setEconomy((prev) => ({ ...prev, penaltyMultiplier: prev.penaltyMultiplier + 1 }));
+        updateTask(task.id, { status: "failed" });
+        rememberNode("task", `Verification FAILED: ${taskTitle}. ${penalty} tokens.`);
+      }
+      pushSystem(`Verdict: ${verdict.toUpperCase()}. ${comment}`);
+      setVerification({ ...verification, answers: next, state: "done", verdict, comment });
+      setTimeout(() => setVerification(null), 1500);
+    },
+    [verification, settings, tasks, economy.penaltyMultiplier, pushEconomy, updateTask, pushSystem, rememberNode]
+  );
+
+  // ---------- habits ----------
+  const addHabit = useCallback((h: Omit<Habit, "id" | "streak">) => {
+    setHabits((prev) => [{ ...h, id: uid(), streak: 0 }, ...prev]);
+    rememberNode("habit", `New habit: ${h.title} (${h.start}-${h.end})`);
+  }, [rememberNode]);
+  const updateHabit = useCallback((id: string, patch: Partial<Habit>) => {
+    setHabits((prev) => prev.map((h) => (h.id === id ? { ...h, ...patch } : h)));
+  }, []);
+  const removeHabit = useCallback((id: string) => {
+    setHabits((prev) => prev.filter((h) => h.id !== id));
+  }, []);
+  const toggleHabitToday = useCallback((id: string) => {
+    const t = todayKey();
+    setHabits((prev) =>
+      prev.map((h) => {
+        if (h.id !== id) return h;
+        if (h.lastCompleted === t) {
+          return { ...h, lastCompleted: undefined, streak: Math.max(0, h.streak - 1) };
+        }
+        pushEconomy(h.reward, `Habit: ${h.title}`, "reward");
+        return { ...h, lastCompleted: t, streak: h.streak + 1 };
+      })
+    );
+  }, [pushEconomy]);
+
+  // ---------- missions ----------
+  const addMission = useCallback((m: Omit<Mission, "id" | "createdAt">) => {
+    setMissions((prev) => [{ ...m, id: uid(), createdAt: Date.now() }, ...prev]);
+    rememberNode("goal", `New mission: ${m.title}`);
+  }, [rememberNode]);
+  const toggleMissionStep = useCallback((id: string, stepId: string) => {
+    setMissions((prev) =>
+      prev.map((m) => {
+        if (m.id !== id) return m;
+        const steps = m.steps.map((s) => (s.id === stepId ? { ...s, done: !s.done } : s));
+        const allDone = steps.every((s) => s.done);
+        const wasAllDone = m.steps.every((s) => s.done);
+        if (allDone && !wasAllDone) pushEconomy(m.reward, `Mission complete: ${m.title}`, "reward");
+        return { ...m, steps };
+      })
+    );
+  }, [pushEconomy]);
+  const removeMission = useCallback((id: string) => {
+    setMissions((prev) => prev.filter((m) => m.id !== id));
+  }, []);
+
+  // ---------- finance ----------
+  const addFinance = useCallback((e: Omit<FinanceEntry, "id" | "ts">) => {
+    setFinance((prev) => [{ ...e, id: uid(), ts: Date.now() }, ...prev]);
+    rememberNode("finance", `${e.kind === "income" ? "+" : "-"}${e.amount} ${e.currency} via ${e.source}${e.note ? " — " + e.note : ""}`);
+  }, [rememberNode]);
+  const removeFinance = useCallback((id: string) => {
+    setFinance((prev) => prev.filter((e) => e.id !== id));
+  }, []);
+
+  // ---------- store ----------
+  const addStoreItem = useCallback((r: Omit<RewardItem, "id">) => {
+    setStore((prev) => [...prev, { ...r, id: uid() }]);
+  }, []);
+  const removeStoreItem = useCallback((id: string) => {
+    setStore((prev) => prev.filter((r) => r.id !== id));
+  }, []);
+  const redeem = useCallback((id: string): boolean => {
+    const item = store.find((r) => r.id === id);
+    if (!item) return false;
+    if (economy.tokens < item.cost) return false;
+    pushEconomy(-item.cost, `Redeemed: ${item.title}`, "spend");
+    pushSystem(`Redeemed "${item.title}" for ${item.cost} tokens. Use the privilege wisely, Desh.`);
+    return true;
+  }, [store, economy.tokens, pushEconomy, pushSystem]);
+
+  // ---------- proactive engine ----------
+  const lastNudgeRef = useRef<number>(Date.now());
+  useEffect(() => {
+    if (!ready) return;
+    const interval = setInterval(() => {
+      // daily reset rollover
+      setEconomy((p) => rolloverIfNeeded(p));
+
+      // Check overdue tasks
+      const now = Date.now();
+      const overdue = tasks.filter(
+        (t) => t.status === "open" && t.dueAt && t.dueAt < now
+      );
+      if (overdue.length > 0 && now - lastNudgeRef.current > 90_000) {
+        lastNudgeRef.current = now;
+        pushSystem(
+          `${overdue.length} task(s) past deadline: ${overdue
+            .slice(0, 3)
+            .map((t) => `"${t.title}"`)
+            .join(", ")}. Status, Desh? Don't make me ask twice.`,
+          { kind: "proactive" }
+        );
+      }
+
+      // Habit window check
+      const d = new Date();
+      const hh = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+      const dow = d.getDay();
+      const t = todayKey();
+      const inWindow = habits.find(
+        (h) => h.weekdays.includes(dow) && h.start <= hh && hh < h.end && h.lastCompleted !== t
+      );
+      if (inWindow && now - lastNudgeRef.current > 120_000) {
+        lastNudgeRef.current = now;
+        pushSystem(
+          `Habit window active: "${inWindow.title}" (${inWindow.start}-${inWindow.end}). Move.`,
+          { kind: "proactive" }
+        );
+      }
+    }, 30_000);
+    return () => clearInterval(interval);
+  }, [ready, tasks, habits, pushSystem]);
+
+  // ---------- scores ----------
+  const scores = useMemo(() => {
+    const total = tasks.length || 1;
+    const completed = tasks.filter((t) => t.status === "completed").length;
+    const failed = tasks.filter((t) => t.status === "failed").length;
+    const productivity = Math.round((completed / total) * 100);
+    const discipline = Math.max(0, Math.round(100 - failed * 8 - (economy.penaltyMultiplier - 1) * 10));
+    const habitConsistency = habits.length
+      ? Math.round((habits.filter((h) => h.lastCompleted === todayKey()).length / habits.length) * 100)
+      : 50;
+    const focus = Math.round((discipline + habitConsistency) / 2);
+    return { discipline, focus, productivity };
+  }, [tasks, habits, economy.penaltyMultiplier]);
+
+  const value: Ctx = {
+    ready,
+    settings, setSettings,
+    mode, setMode,
+    chat, sendUser, pushSystem, abort, isStreaming, activeProvider, voiceLevel,
+    tasks, addTask, updateTask, removeTask, failTask,
+    beginVerification, verification, answerVerification, cancelVerification,
+    habits, addHabit, updateHabit, removeHabit, toggleHabitToday,
+    missions, addMission, toggleMissionStep, removeMission,
+    finance, addFinance, removeFinance,
+    store, addStoreItem, removeStoreItem, redeem,
+    economy, memory, scores,
+  };
+
+  return <C.Provider value={value}>{children}</C.Provider>;
+}
+
+export function useAmadeus(): Ctx {
+  const v = useContext(C);
+  if (!v) throw new Error("useAmadeus outside provider");
+  return v;
+}
