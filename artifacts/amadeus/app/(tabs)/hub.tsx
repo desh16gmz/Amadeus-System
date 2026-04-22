@@ -60,7 +60,8 @@ export default function HubScreen() {
         <ModuleLink href="/store" icon="gift" title="Reward Store" subtitle="Spend tokens on game time, breaks, snacks" />
         <ModuleLink href="/files" icon="file-text" title="Files & Imports" subtitle="Paste PDFs/text, attach images" />
         <ModuleLink href="/memory" icon="database" title="Memory Graph" subtitle="What Kurisu remembers about you" />
-        <ModuleLink href="/settings" icon="settings" title="Providers & API Keys" subtitle="Gemini, Groq, OpenRouter, Custom, Ollama" />
+        <ModuleLink href="/logs" icon="terminal" title="Logs Terminal" subtitle="Live AI requests, errors, and explanations" />
+        <ModuleLink href="/settings" icon="settings" title="Providers & API Keys" subtitle="Groq, Gemini, OpenRouter, Portkey, Custom, Ollama" />
       </View>
 
       <Card style={{ marginTop: 16 }}>

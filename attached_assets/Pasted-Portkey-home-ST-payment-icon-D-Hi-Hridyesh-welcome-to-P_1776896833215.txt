@@ -1,0 +1,120 @@
+Portkey home
+
+ST
+
+payment-icon
+
+D
+👋 Hi Hridyesh, welcome to Portkey!
+Take your Gen AI apps to production confidently in just a few steps
+Developer Docs
+Join Our Discord
+View Github
+Talk to us
+Product demo thumbnail
+Developer Docs
+Join Our Discord
+View Github
+Talk to us
+play
+Product Demo
+
+Setup your environment
+Get your Portkey API key & create a new LLM integration
+Your Portkey API key is ready to use
+Use this to authenticate all your requests to Portkey
+bh/**********************cwX
+
+Your Groq integration is ready!
+We encrypt your original API keys and generate 
+disposable keys
+
+Existing Integration
+
+New Integration
+
+Groq ( @first-integrati-2f7012 )
+
+Integrate Portkey
+Choose a framework to integrate Portkey with. Then, make a test request from your AI app.
+
+Request Received
+llama-3.3-70b-versatile
+Need Help?
+
+NodeJS
+
+llama 3.3 70b versatile
+import Portkey from 'portkey-ai';
+
+const portkey = new Portkey({
+  apiKey: "bh/**********************cwX"
+});
+
+async function main() {
+  const response = await portkey.chat.completions.create({
+    messages: [
+      { role: "system", content: "You are a helpful assistant" },
+      { role: "user", content: "What is Portkey" }
+    ],
+    model: "@first-integrati-2f7012/llama-3.3-70b-versatile",
+    max_tokens: 512
+  });
+
+  console.log(response.choices[0].message.content);
+}
+
+main();
+Run Test Request
+Copy to Integrate
+In the wizarding world created by J.K. Rowling, a Portkey is a magical object that serves as a means of transportation. It is an ordinary object that has been enchanted to instantly transport anyone who touches it to a predetermined destination.
+
+When a person touches a Portkey, they are instantly transported to the location that the Portkey has been set to. The transportation process is often accompanied by a sensation of being pulled apart and put back together again, which can be disorienting and even uncomfortable for some individuals.
+
+Portkeys are typically created by skilled wizards and witches, and they can be set to transport people to a wide range of locations, including other countries, buildings, or even specific rooms. They are often used for convenience, to avoid long journeys or to travel quickly and discreetly.
+
+In the Harry Potter series, Portkeys play an important role in the story, particularly in the fourth book, "Harry Potter and the Goblet of Fire," where they are used to transport people to and from the Quidditch World Cup.
+
+Some interesting facts about Portkeys:
+
+* Portkeys can be any ordinary object, such as a boot, a rock, or even a piece of clothing.
+* Portkeys can be set to transport multiple people at once, but they
+139 TOKENS/SEC
+258 TOKENS
+1.852 SEC
+confetti
+That was easy!
+Your request has been logged, and all future requests from your app will be tracked. View the logs and other details on the logs page.
+View logs →
+logs-view
+help-question
+Having trouble? Check out our docs for help with a specific integration.View Docs
+Crucial Next Steps
+Here's how Portkey empowers you to deploy a production-ready AI application and effectively scale it.
+Configure your AI Gateway
+Boost your app's resilience and efficiency with routing, fallbacks, load balancing, and retries—set up in minutes.
+View Docs →
+Create a prompt template
+Decouple prompt updates from code, version and A/B test easily, and streamline collaboration.
+Prompt Library →
+Set Up LLM Guardrails
+Prevent hallucinations, bias, and privacy risks by enforcing real-time guardrails on both inputs and outputs.
+View Docs →
+Integrate more providers
+Increase your app’s reliability with Portkey’s ready-to-use integrations for 2,000+ models and 50+ providers.
+Integrations →
+Cookbooks
+Inspiration to get you going!
+View All Cookbooks →
+OpenAI to Azure OpenAI Fallback thumbnail
+Use case
+OpenAI to Azure OpenAI Fallback
+Automatically switch from OpenAI to Azure OpenAI for reliability.
+A/B Testing LLMs thumbnail
+Use case
+A/B Testing LLMs
+A/B test OpenAI GPT-3.5-turbo vs. Google Gemini-Pro for blog outlines.
+Tackling OpenAI Rate Limits thumbnail
+Use case
+Tackling OpenAI Rate Limits
+Strategies for effectively managing API rate limits and maximizing uptime.

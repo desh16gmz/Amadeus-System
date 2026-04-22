@@ -1,6 +1,8 @@
 import { fetch as expoFetch } from "expo/fetch";
 
-export type ProviderId = "groq" | "gemini" | "openrouter" | "custom" | "ollama";
+import { pushLog } from "./logs";
+
+export type ProviderId = "groq" | "gemini" | "openrouter" | "portkey" | "custom" | "ollama";
 
 export interface ProviderConfig {
   id: ProviderId;
@@ -8,6 +10,8 @@ export interface ProviderConfig {
   apiKey?: string;
   baseUrl?: string;
   model?: string;
+  // Portkey: integration slug, e.g. "gemini" → model becomes @gemini/<model>
+  integration?: string;
 }
 
 export interface RouterSettings {
@@ -21,16 +25,46 @@ export interface ChatMessage {
   content: string;
 }
 
-const DEFAULT_MODELS: Record<ProviderId, string> = {
+export const DEFAULT_MODELS: Record<ProviderId, string> = {
   groq: "llama-3.3-70b-versatile",
-  gemini: "gemini-2.0-flash",
-  openrouter: "openrouter/auto",
+  gemini: "gemini-2.5-flash",
+  openrouter: "deepseek/deepseek-chat-v3.1:free",
+  portkey: "gemini-2.5-flash-lite",
   custom: "gpt-4o-mini",
   ollama: "llama3.2",
 };
 
-// Hard stop sequences to prevent the model from continuing as Desh or
-// inventing multi-turn dialogues.
+export const FREE_MODEL_PRESETS: Record<ProviderId, string[]> = {
+  groq: [
+    "llama-3.3-70b-versatile",
+    "llama-3.1-8b-instant",
+    "openai/gpt-oss-120b",
+    "qwen/qwen3-32b",
+  ],
+  gemini: [
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-2.0-flash",
+    "gemini-2.0-flash-lite",
+  ],
+  openrouter: [
+    "deepseek/deepseek-chat-v3.1:free",
+    "deepseek/deepseek-r1:free",
+    "meta-llama/llama-3.3-70b-instruct:free",
+    "google/gemini-2.0-flash-exp:free",
+    "qwen/qwen3-235b-a22b:free",
+    "nvidia/nemotron-nano-9b-v2:free",
+  ],
+  portkey: [
+    "gemini-2.5-flash-lite",
+    "gemini-2.5-flash",
+    "llama-3.3-70b-versatile",
+    "claude-3-5-haiku-latest",
+  ],
+  custom: [],
+  ollama: ["llama3.2", "qwen2.5", "mistral", "phi3"],
+};
+
 const STOP_SEQUENCES = ["\nDesh:", "Desh:", "\nKurisu:", "Kurisu:", "\nMe:", "Me:", "\nUser:", "User:"];
 const MAX_TOKENS = 600;
 
@@ -40,10 +74,11 @@ export function defaultSettings(): RouterSettings {
       { id: "groq", enabled: false, model: DEFAULT_MODELS.groq },
       { id: "gemini", enabled: false, model: DEFAULT_MODELS.gemini },
       { id: "openrouter", enabled: false, model: DEFAULT_MODELS.openrouter },
+      { id: "portkey", enabled: false, model: DEFAULT_MODELS.portkey, integration: "gemini" },
       { id: "custom", enabled: false, baseUrl: "", model: DEFAULT_MODELS.custom },
       { id: "ollama", enabled: false, baseUrl: "http://localhost:11434", model: DEFAULT_MODELS.ollama },
     ],
-    order: ["groq", "gemini", "openrouter", "custom", "ollama"],
+    order: ["groq", "gemini", "openrouter", "portkey", "custom", "ollama"],
     intent: "auto",
   };
 }
@@ -85,24 +120,81 @@ export function streamChat(opts: {
 
   const done = (async (): Promise<{ provider: ProviderId; text: string }> => {
     if (order.length === 0) {
+      pushLog({
+        level: "error",
+        message: "No AI provider enabled",
+        detail: "Open Providers and toggle one with a valid key.",
+      });
       throw new RouterError("No AI provider configured. Add an API key in Settings.", []);
     }
     for (const id of order) {
       const cfg = opts.settings.providers.find((p) => p.id === id)!;
+      const t0 = Date.now();
+      const modelLabel = effectiveModelLabel(cfg);
+      pushLog({ level: "info", provider: id, model: modelLabel, message: "Request → " + id });
       try {
         opts.onProvider?.(id);
         const text = await runProvider(cfg, opts.messages, controller.signal, opts.onChunk);
+        pushLog({
+          level: "success",
+          provider: id,
+          model: modelLabel,
+          message: `OK · ${text.length} chars`,
+          durationMs: Date.now() - t0,
+        });
         return { provider: id, text };
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : String(err);
-        if (controller.signal.aborted) throw err;
+        if (controller.signal.aborted) {
+          pushLog({ level: "warn", provider: id, model: modelLabel, message: "Aborted", durationMs: Date.now() - t0 });
+          throw err;
+        }
+        const status = extractStatus(msg);
+        pushLog({
+          level: "error",
+          provider: id,
+          model: modelLabel,
+          message: shortMessage(msg),
+          detail: msg,
+          status,
+          durationMs: Date.now() - t0,
+        });
         providerErrors.push({ provider: id, error: msg });
       }
     }
+    pushLog({ level: "error", message: "All providers failed — see entries above" });
     throw new RouterError("All providers failed.", providerErrors);
   })();
 
   return { abort: () => controller.abort(), done };
+}
+
+function effectiveModelLabel(cfg: ProviderConfig): string {
+  if (cfg.id === "portkey") {
+    const slug = (cfg.integration || "").trim();
+    return slug ? `@${slug}/${cfg.model || ""}` : cfg.model || "";
+  }
+  return cfg.model || DEFAULT_MODELS[cfg.id];
+}
+
+function extractStatus(msg: string): number | undefined {
+  const m = msg.match(/HTTP\s(\d{3})/);
+  return m ? parseInt(m[1], 10) : undefined;
+}
+
+function shortMessage(msg: string): string {
+  const m = msg.match(/HTTP\s(\d{3})/);
+  if (m) return `HTTP ${m[1]}`;
+  return msg.slice(0, 80);
+}
+
+// Smart endpoint resolver for Custom + Portkey: avoid double-suffixing.
+function resolveChatEndpoint(baseRaw: string): string {
+  const base = (baseRaw || "").trim().replace(/\/$/, "");
+  if (!base) throw new Error("Custom endpoint not configured");
+  if (/\/chat\/completions$/.test(base)) return base;
+  if (/\/v\d+$/.test(base)) return base + "/chat/completions";
+  return base + "/v1/chat/completions";
 }
 
 async function runProvider(
@@ -131,11 +223,24 @@ async function runProvider(
         onChunk,
         extraHeaders: { "HTTP-Referer": "https://amadeus.local", "X-Title": "AMADEUS" },
       });
-    case "custom": {
-      const base = (cfg.baseUrl || "").replace(/\/$/, "");
-      if (!base) throw new Error("Custom endpoint not configured");
+    case "portkey": {
+      const slug = (cfg.integration || "").trim().replace(/^@/, "");
+      const rawModel = cfg.model || DEFAULT_MODELS.portkey;
+      const model = rawModel.startsWith("@") ? rawModel : slug ? `@${slug}/${rawModel}` : rawModel;
       return openAICompat({
-        url: `${base}/v1/chat/completions`,
+        url: "https://api.portkey.ai/v1/chat/completions",
+        apiKey: cfg.apiKey,
+        model,
+        messages,
+        signal,
+        onChunk,
+        extraHeaders: cfg.apiKey ? { "x-portkey-api-key": cfg.apiKey } : {},
+      });
+    }
+    case "custom": {
+      const url = resolveChatEndpoint(cfg.baseUrl || "");
+      return openAICompat({
+        url,
         apiKey: cfg.apiKey,
         model: cfg.model || DEFAULT_MODELS.custom,
         messages,
@@ -164,14 +269,12 @@ async function runProvider(
   }
 }
 
-// Trim runaway role-play in case the model still outputs a "Desh:" continuation
 function sanitize(s: string): string {
   let out = s;
   for (const stop of STOP_SEQUENCES) {
     const i = out.indexOf(stop);
     if (i >= 0) out = out.slice(0, i);
   }
-  // strip stage-direction asterisks like *smirks* or *(leaning forward)*
   out = out.replace(/\*\([^*]*\)\*/g, "").replace(/\*[^*\n]{1,80}\*/g, "");
   return out;
 }
@@ -205,7 +308,7 @@ async function openAICompat(opts: {
   });
   if (!res.ok || !res.body) {
     const t = await safeText(res);
-    throw new Error(`HTTP ${res.status}: ${t.slice(0, 200)}`);
+    throw new Error(`HTTP ${res.status}: ${t.slice(0, 400)}`);
   }
   let assembled = "";
   let stopped = false;
@@ -219,9 +322,6 @@ async function openAICompat(opts: {
         assembled += delta;
         const cleaned = sanitize(assembled);
         if (cleaned.length < assembled.length) {
-          // We hit a stop sequence mid-stream — emit only the new clean portion and halt.
-          const newPortion = cleaned.slice(assembled.length - delta.length - (assembled.length - cleaned.length));
-          // Simpler: just signal stop and do nothing else.
           stopped = true;
           return;
         }
@@ -252,7 +352,10 @@ async function ollamaChat(opts: {
       options: { num_predict: MAX_TOKENS, stop: STOP_SEQUENCES, temperature: 0.7 },
     }),
   });
-  if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok || !res.body) {
+    const t = await safeText(res);
+    throw new Error(`HTTP ${res.status}: ${t.slice(0, 400)}`);
+  }
   const reader = (res.body as ReadableStream<Uint8Array>).getReader();
   const decoder = new TextDecoder();
   let buf = "";
@@ -319,7 +422,7 @@ async function geminiStream(opts: {
   });
   if (!res.ok || !res.body) {
     const t = await safeText(res);
-    throw new Error(`HTTP ${res.status}: ${t.slice(0, 200)}`);
+    throw new Error(`HTTP ${res.status}: ${t.slice(0, 400)}`);
   }
   let assembled = "";
   let stopped = false;
