@@ -15,9 +15,30 @@
     },
     "backgroundColor": "#07070a",
     "ios": {
-      "supportsTablet": false
+      "supportsTablet": false,
+      "bundleIdentifier": "com.desh.amadeus",
+      "infoPlist": {
+        "NSCameraUsageDescription": "AMADEUS uses the camera so Kurisu can analyze what you show her.",
+        "NSMicrophoneUsageDescription": "AMADEUS uses the microphone for voice input to Kurisu.",
+        "NSPhotoLibraryUsageDescription": "AMADEUS reads images you share with Kurisu.",
+        "UIBackgroundModes": ["audio", "fetch", "processing"]
+      }
     },
-    "android": {},
+    "android": {
+      "package": "com.desh.amadeus",
+      "permissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.CAMERA",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WAKE_LOCK",
+        "android.permission.VIBRATE",
+        "android.permission.INTERNET"
+      ],
+      "edgeToEdgeEnabled": true
+    },
     "web": {
       "favicon": "./assets/images/icon.png"
     },
@@ -34,6 +55,10 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {}
     }
   }
 }

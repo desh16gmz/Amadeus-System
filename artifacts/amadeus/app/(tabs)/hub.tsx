@@ -52,9 +52,10 @@ export default function HubScreen() {
       </View>
 
       <View style={{ marginTop: 16, gap: 10 }}>
-        <ModuleLink href="/notes" icon="edit-3" title="Notes" subtitle="Notion-style long-form notes; Kurisu can review" />
-        <ModuleLink href="/sheet" icon="grid" title="Spreadsheet" subtitle="Live grid with formulas (=SUM, =AVG)" />
-        <ModuleLink href="/board" icon="edit-2" title="Whiteboard" subtitle="Free-form drawing canvas" />
+        <ModuleLink href="/rpg" icon="award" title="Character Sheet" subtitle="LifeRPG: attributes, skills, inventory, achievements" />
+        <ModuleLink href="/notes" icon="edit-3" title="Notes" subtitle="Notion blocks: headings, todos, lists, code, quotes" />
+        <ModuleLink href="/sheet" icon="grid" title="Spreadsheet" subtitle="SUM, AVG, MIN, MAX, COUNT, IF, ABS, ROUND, SQRT" />
+        <ModuleLink href="/board" icon="edit-2" title="Whiteboard" subtitle="Pen, eraser, lines, rectangles, ellipses" />
         <ModuleLink href="/finance" icon="trending-up" title="Finance" subtitle="NexPlus income & expenses (read-only, no payments)" />
         <ModuleLink href="/store" icon="gift" title="Reward Store" subtitle="Spend tokens on game time, breaks, snacks" />
         <ModuleLink href="/files" icon="file-text" title="Files & Imports" subtitle="Paste PDFs/text, attach images" />
