@@ -19,7 +19,9 @@ import { EconomyEvent, EconomyState, levelFromXP, rolloverIfNeeded, todayKey } f
 import { MemoryNode, recall, summarizeRecall } from "@/lib/memory";
 import { AiSkill, applyAssessment, parseAssessmentJson } from "@/lib/skills";
 import { loadJSON, saveJSON, uid } from "@/lib/storage";
+import { AgentAction, ParsedAction, isInternalAction, parseActions } from "@/lib/actions";
 import {
+  ChatSession,
   ChatTurn,
   CognitiveMode,
   FinanceEntry,
@@ -44,7 +46,14 @@ const KEY = {
   mode: "amadeus.mode.v1",
   aiskills: "amadeus.aiskills.v1",
   pfp: "amadeus.pfp.v1",
+  sessions: "amadeus.sessions.v1",
+  currentSession: "amadeus.session.current.v1",
 };
+
+function newSession(title = "New conversation"): ChatSession {
+  const now = Date.now();
+  return { id: uid(), title, createdAt: now, lastMessageAt: now, chat: [] };
+}
 
 interface Ctx {
   ready: boolean;
@@ -58,6 +67,19 @@ interface Ctx {
   pushSystem: (content: string, meta?: ChatTurn["meta"]) => void;
   abort: () => void;
   isStreaming: boolean;
+
+  // sessions
+  sessions: ChatSession[];
+  currentSessionId: string;
+  createSession: () => string;
+  switchSession: (id: string) => void;
+  renameSession: (id: string, title: string) => void;
+  deleteSession: (id: string) => void;
+  clearCurrentSession: () => void;
+
+  // agent action handling
+  markActionExecuted: (turnId: string, actionId: string, result?: string) => void;
+  cancelAction: (turnId: string, actionId: string) => void;
   activeProvider: ProviderId | null;
   voiceLevel: number; // 0..1, drives the mouth graph
 
@@ -226,10 +248,14 @@ export function AmadeusProvider({ children }: { children: React.ReactNode }) {
   const [voiceLevel, setVoiceLevel] = useState(0);
   const abortRef = useRef<(() => void) | null>(null);
 
+  const [sessions, setSessions] = useState<ChatSession[]>([]);
+  const [currentSessionId, setCurrentSessionId] = useState<string>("");
+  const switchingRef = useRef(false);
+
   // ---------- bootstrap ----------
   useEffect(() => {
     (async () => {
-      const [s, c, t, h, m, f, st, e, mem, md, sk, pf] = await Promise.all([
+      const [s, c, t, h, m, f, st, e, mem, md, sk, pf, sessRaw, curIdRaw] = await Promise.all([
         loadJSON<RouterSettings>(KEY.settings, defaultSettings()),
         loadJSON<ChatTurn[]>(KEY.chat, []),
         loadJSON<Task[]>(KEY.tasks, []),
@@ -242,6 +268,8 @@ export function AmadeusProvider({ children }: { children: React.ReactNode }) {
         loadJSON<CognitiveMode>(KEY.mode, "idle"),
         loadJSON<AiSkill[]>(KEY.aiskills, []),
         loadJSON<string | null>(KEY.pfp, null),
+        loadJSON<ChatSession[]>(KEY.sessions, []),
+        loadJSON<string>(KEY.currentSession, ""),
       ]);
       // merge defaults so newly added providers appear
       const def = defaultSettings();
@@ -249,7 +277,18 @@ export function AmadeusProvider({ children }: { children: React.ReactNode }) {
         (dp) => s.providers.find((p) => p.id === dp.id) || dp
       );
       setSettingsState({ ...def, ...s, providers: mergedProviders });
-      setChat(c);
+      // sessions: migrate legacy chat into a default session if no sessions exist
+      let sess = sessRaw;
+      if (!sess || sess.length === 0) {
+        const first = newSession("Main");
+        if (c && c.length) first.chat = c;
+        sess = [first];
+      }
+      const cid = sess.find((x) => x.id === curIdRaw) ? curIdRaw : sess[0].id;
+      setSessions(sess);
+      setCurrentSessionId(cid);
+      switchingRef.current = true;
+      setChat(sess.find((x) => x.id === cid)!.chat);
       setTasks(t);
       setHabits(h);
       setMissions(m);
@@ -266,7 +305,27 @@ export function AmadeusProvider({ children }: { children: React.ReactNode }) {
 
   // ---------- persistence ----------
   useEffect(() => { if (ready) saveJSON(KEY.settings, settings); }, [ready, settings]);
-  useEffect(() => { if (ready) saveJSON(KEY.chat, chat.slice(-200)); }, [ready, chat]);
+  // mirror current chat into the active session entry (and persist sessions)
+  useEffect(() => {
+    if (!ready) return;
+    if (switchingRef.current) {
+      switchingRef.current = false;
+      return;
+    }
+    setSessions((prev) =>
+      prev.map((sess) =>
+        sess.id === currentSessionId
+          ? {
+              ...sess,
+              chat: chat.slice(-200),
+              lastMessageAt: chat.length ? chat[chat.length - 1].ts : sess.lastMessageAt,
+            }
+          : sess
+      )
+    );
+  }, [ready, chat, currentSessionId]);
+  useEffect(() => { if (ready) saveJSON(KEY.sessions, sessions); }, [ready, sessions]);
+  useEffect(() => { if (ready) saveJSON(KEY.currentSession, currentSessionId); }, [ready, currentSessionId]);
   useEffect(() => { if (ready) saveJSON(KEY.tasks, tasks); }, [ready, tasks]);
   useEffect(() => { if (ready) saveJSON(KEY.habits, habits); }, [ready, habits]);
   useEffect(() => { if (ready) saveJSON(KEY.missions, missions); }, [ready, missions]);
@@ -366,13 +425,16 @@ export function AmadeusProvider({ children }: { children: React.ReactNode }) {
 
       try {
         const { provider } = await handle.done;
+        const { cleaned, actions } = parseActions(assembled);
         setChat((prev) =>
           prev.map((m) =>
-            m.id === id ? { ...m, pending: false, provider, content: assembled } : m
+            m.id === id
+              ? { ...m, pending: false, provider, content: cleaned, actions: actions.length ? actions : undefined }
+              : m
           )
         );
-        rememberNode("conversation", `Desh: ${userText}\nKurisu: ${assembled}`);
-        return assembled;
+        rememberNode("conversation", `Desh: ${userText}\nKurisu: ${cleaned}`);
+        return cleaned;
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : String(err);
         setChat((prev) =>
@@ -404,10 +466,109 @@ export function AmadeusProvider({ children }: { children: React.ReactNode }) {
       const trimmed = text.trim();
       if (!trimmed) return;
       setChat((prev) => [...prev, { id: uid(), role: "user", content: trimmed, ts: Date.now() }]);
+      // auto-name session from first user message
+      setSessions((prev) =>
+        prev.map((s) => {
+          if (s.id !== currentSessionId) return s;
+          const hasUserAlready = s.chat.some((t) => t.role === "user");
+          if (hasUserAlready || (s.title && s.title !== "New conversation" && s.title !== "Main")) return s;
+          return { ...s, title: trimmed.slice(0, 40) + (trimmed.length > 40 ? "…" : "") };
+        })
+      );
       await streamReply(trimmed);
     },
-    [streamReply]
+    [streamReply, currentSessionId]
   );
+
+  // ---------- session actions ----------
+  const createSession = useCallback(() => {
+    const ns = newSession("New conversation");
+    setSessions((prev) => [ns, ...prev]);
+    switchingRef.current = true;
+    setCurrentSessionId(ns.id);
+    setChat([]);
+    return ns.id;
+  }, []);
+
+  const switchSession = useCallback(
+    (id: string) => {
+      if (id === currentSessionId) return;
+      // snapshot current first
+      setSessions((prev) =>
+        prev.map((s) =>
+          s.id === currentSessionId ? { ...s, chat: chat.slice(-200), lastMessageAt: Date.now() } : s
+        )
+      );
+      const target = sessions.find((s) => s.id === id);
+      if (!target) return;
+      switchingRef.current = true;
+      setCurrentSessionId(id);
+      setChat(target.chat);
+    },
+    [currentSessionId, chat, sessions]
+  );
+
+  const renameSession = useCallback((id: string, title: string) => {
+    setSessions((prev) => prev.map((s) => (s.id === id ? { ...s, title: title.trim() || s.title } : s)));
+  }, []);
+
+  const deleteSession = useCallback(
+    (id: string) => {
+      setSessions((prev) => {
+        const remaining = prev.filter((s) => s.id !== id);
+        if (remaining.length === 0) {
+          const ns = newSession("Main");
+          switchingRef.current = true;
+          setCurrentSessionId(ns.id);
+          setChat([]);
+          return [ns];
+        }
+        if (id === currentSessionId) {
+          const next = remaining[0];
+          switchingRef.current = true;
+          setCurrentSessionId(next.id);
+          setChat(next.chat);
+        }
+        return remaining;
+      });
+    },
+    [currentSessionId]
+  );
+
+  const clearCurrentSession = useCallback(() => {
+    setChat([]);
+  }, []);
+
+  // ---------- action handlers ----------
+  const markActionExecuted = useCallback((turnId: string, actionId: string, result?: string) => {
+    setChat((prev) =>
+      prev.map((m) =>
+        m.id === turnId && m.actions
+          ? {
+              ...m,
+              actions: m.actions.map((a) =>
+                a.id === actionId ? { ...a, status: "executed" as const, result } : a
+              ),
+            }
+          : m
+      )
+    );
+  }, []);
+
+  const cancelAction = useCallback((turnId: string, actionId: string) => {
+    setChat((prev) =>
+      prev.map((m) =>
+        m.id === turnId && m.actions
+          ? {
+              ...m,
+              actions: m.actions.map((a) =>
+                a.id === actionId ? { ...a, status: "cancelled" as const } : a
+              ),
+            }
+          : m
+      )
+    );
+  }, []);
 
   // ---------- tasks ----------
   const addTask = useCallback((t: Omit<Task, "id" | "createdAt" | "status">) => {
@@ -640,6 +801,93 @@ export function AmadeusProvider({ children }: { children: React.ReactNode }) {
     setFinance((prev) => prev.filter((e) => e.id !== id));
   }, []);
 
+  // ---------- agent action auto-executor ----------
+  const executeInternal = useCallback(
+    (a: AgentAction): string => {
+      switch (a.type) {
+        case "create_task": {
+          const diff = (a.difficulty || "medium") as Task["difficulty"];
+          const dueAt = a.dueAt ? new Date(a.dueAt).getTime() : undefined;
+          const reward = a.reward ?? rewardForDifficulty(diff);
+          addTask({
+            title: a.title,
+            notes: a.notes,
+            difficulty: diff,
+            reward,
+            dueAt: dueAt && !isNaN(dueAt) ? dueAt : undefined,
+          });
+          return `Task created (+${reward}t${dueAt ? ", due " + new Date(dueAt).toLocaleString() : ""})`;
+        }
+        case "create_quest": {
+          const reward = a.reward ?? 50;
+          addMission({
+            title: a.title,
+            description: a.description || "",
+            steps: a.steps.map((s) => ({ id: uid(), title: s, done: false })),
+            reward,
+          });
+          return `Quest created with ${a.steps.length} step${a.steps.length === 1 ? "" : "s"} (+${reward}t)`;
+        }
+        case "create_habit": {
+          const reward = a.reward ?? 8;
+          addHabit({
+            title: a.title,
+            start: a.start,
+            end: a.end,
+            color: a.color || "#e63946",
+            weekdays: a.weekdays && a.weekdays.length ? a.weekdays : [0, 1, 2, 3, 4, 5, 6],
+            reward,
+            lastCompleted: undefined,
+          });
+          return `Habit added — ${a.start}–${a.end} (+${reward}t/day)`;
+        }
+        case "create_expense":
+        case "create_income": {
+          addFinance({
+            amount: Math.abs(Number(a.amount) || 0),
+            currency: a.currency || "INR",
+            kind: a.type === "create_expense" ? "expense" : "income",
+            source: a.source || "Manual",
+            category: a.category,
+            note: a.note,
+          });
+          return `Logged ${a.type === "create_expense" ? "expense" : "income"}: ${a.amount} ${a.currency || "INR"}`;
+        }
+        default:
+          return "";
+      }
+    },
+    [addTask, addMission, addHabit, addFinance]
+  );
+
+  // Effect: auto-execute pending internal actions whenever new ones land
+  useEffect(() => {
+    if (!ready) return;
+    let mutated = false;
+    const next = chat.map((turn) => {
+      if (turn.role !== "assistant" || !turn.actions || !turn.actions.length) return turn;
+      const newActions = turn.actions.map((pa) => {
+        if (pa.status !== "pending") return pa;
+        if (!isInternalAction(pa.action)) return pa;
+        try {
+          const result = executeInternal(pa.action);
+          mutated = true;
+          return { ...pa, status: "executed" as const, result };
+        } catch (e: unknown) {
+          mutated = true;
+          return {
+            ...pa,
+            status: "failed" as const,
+            result: e instanceof Error ? e.message : String(e),
+          };
+        }
+      });
+      return { ...turn, actions: newActions };
+    });
+    if (mutated) setChat(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, chat, executeInternal]);
+
   // ---------- store ----------
   const addStoreItem = useCallback((r: Omit<RewardItem, "id">) => {
     setStore((prev) => [...prev, { ...r, id: uid() }]);
@@ -775,6 +1023,8 @@ export function AmadeusProvider({ children }: { children: React.ReactNode }) {
     economy, memory, scores,
     aiSkills, resetAiSkills, lastSkillAward,
     pfpUri, setPfpUri,
+    sessions, currentSessionId, createSession, switchSession, renameSession, deleteSession, clearCurrentSession,
+    markActionExecuted, cancelAction,
   };
 
   return <C.Provider value={value}>{children}</C.Provider>;

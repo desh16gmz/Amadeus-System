@@ -62,7 +62,18 @@ export interface ChatTurn {
   ts: number;
   provider?: string;
   pending?: boolean;
-  meta?: { kind?: "verification" | "proactive" | "normal" };
+  meta?: { kind?: "verification" | "proactive" | "normal" | "system" | "action" };
+  // Parsed agent-action payloads (after streaming completes). Internal actions
+  // are auto-executed; external ones (send_message, open_url) wait for confirm.
+  actions?: import("./actions").ParsedAction[];
+}
+
+export interface ChatSession {
+  id: string;
+  title: string;
+  createdAt: number;
+  lastMessageAt: number;
+  chat: ChatTurn[];
 }
 
 export type CognitiveMode = "focus" | "punishment" | "recovery" | "deepwork" | "idle";

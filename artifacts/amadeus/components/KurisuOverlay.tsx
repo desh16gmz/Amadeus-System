@@ -16,6 +16,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { MarkdownText } from "@/components/MarkdownText";
 import { useAmadeus } from "@/contexts/AmadeusContext";
 import { useColors } from "@/hooks/useColors";
 
@@ -259,9 +260,17 @@ export function KurisuOverlay() {
             </Pressable>
           </View>
           <View style={styles.miniBody}>
-            <Text style={{ color: colors.foreground, fontSize: 13, lineHeight: 18 }} numberOfLines={6}>
-              {lastAssistant?.content || "AMADEUS link active. Speak."}
-            </Text>
+            {lastAssistant?.content ? (
+              <MarkdownText
+                text={lastAssistant.content.length > 320 ? lastAssistant.content.slice(0, 320) + "…" : lastAssistant.content}
+                baseColor={colors.foreground}
+                size={13}
+              />
+            ) : (
+              <Text style={{ color: colors.foreground, fontSize: 13, lineHeight: 18 }}>
+                AMADEUS link active. Speak.
+              </Text>
+            )}
           </View>
           <View style={[styles.miniInputRow, { borderTopColor: colors.border }]}>
             <TextInput
