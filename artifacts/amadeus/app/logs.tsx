@@ -1,11 +1,11 @@
 import { Feather } from "@expo/vector-icons";
 import { Stack } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 
 import { Empty, SectionHeader } from "@/components/UI";
 import { useColors } from "@/hooks/useColors";
-import { LogEntry, LogLevel, clearLogs, subscribeLogs } from "@/lib/ai/logs";
+import { LogEntry, LogLevel, clearLogs, getLogs, subscribeLogs } from "@/lib/ai/logs";
 
 const LEVEL_COLOR: Record<LogLevel, string> = {
   info: "#60a5fa",
@@ -48,6 +48,99 @@ export default function LogsScreen() {
     error: entries.filter((e) => e.level === "error").length,
   };
 
+  const exportJson = async () => {
+    const all = getLogs();
+    const payload = {
+      app: "AMADEUS",
+      exportedAt: new Date().toISOString(),
+      total: all.length,
+      logs: all.map((e) => ({
+        ts: e.ts,
+        time: new Date(e.ts).toISOString(),
+        level: e.level,
+        provider: e.provider,
+        model: e.model,
+        status: e.status,
+        durationMs: e.durationMs,
+        message: e.message,
+        explain: e.explain,
+        detail: e.detail,
+      })),
+    };
+    const json = JSON.stringify(payload, null, 2);
+    const filename = `amadeus-logs-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
+
+    if (Platform.OS === "web") {
+      try {
+        const w = globalThis as unknown as { document?: Document; URL?: typeof URL };
+        if (w.document && w.URL) {
+          const blob = new Blob([json], { type: "application/json" });
+          const url = w.URL.createObjectURL(blob);
+          const a = w.document.createElement("a");
+          a.href = url;
+          a.download = filename;
+          w.document.body.appendChild(a);
+          a.click();
+          w.document.body.removeChild(a);
+          setTimeout(() => w.URL!.revokeObjectURL(url), 1000);
+        }
+      } catch (err: unknown) {
+        Alert.alert("Export failed", err instanceof Error ? err.message : String(err));
+      }
+      return;
+    }
+    try {
+      await Share.share({ message: json, title: filename });
+    } catch (err: unknown) {
+      Alert.alert("Export failed", err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const exportTxt = async () => {
+    const all = getLogs();
+    const txt = all
+      .map((e) => {
+        const time = new Date(e.ts).toISOString();
+        const head =
+          `[${time}] ${e.level.toUpperCase()}` +
+          (e.provider ? ` ${e.provider}` : "") +
+          (e.model ? ` (${e.model})` : "") +
+          (e.status ? ` ${e.status}` : "") +
+          (e.durationMs != null ? ` ${e.durationMs}ms` : "") +
+          ` :: ${e.message}`;
+        const exp = e.explain ? `\n  ↳ ${e.explain}` : "";
+        const det = e.detail ? `\n  detail: ${e.detail}` : "";
+        return head + exp + det;
+      })
+      .join("\n");
+    const filename = `amadeus-logs-${new Date().toISOString().replace(/[:.]/g, "-")}.txt`;
+
+    if (Platform.OS === "web") {
+      try {
+        const w = globalThis as unknown as { document?: Document; URL?: typeof URL };
+        if (w.document && w.URL) {
+          const blob = new Blob([txt], { type: "text/plain" });
+          const url = w.URL.createObjectURL(blob);
+          const a = w.document.createElement("a");
+          a.href = url;
+          a.download = filename;
+          w.document.body.appendChild(a);
+          a.click();
+          w.document.body.removeChild(a);
+          setTimeout(() => w.URL!.revokeObjectURL(url), 1000);
+        }
+      } catch (err: unknown) {
+        Alert.alert("Export failed", err instanceof Error ? err.message : String(err));
+      }
+      return;
+    }
+    try {
+      await Share.share({ message: txt, title: filename });
+    } catch (err: unknown) {
+      Alert.alert("Export failed", err instanceof Error ? err.message : String(err));
+    }
+  };
+
   return (
     <>
       <Stack.Screen options={{ title: "Logs" }} />
@@ -60,8 +153,7 @@ export default function LogsScreen() {
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 4 }}>
             {(["all", "info", "success", "warn", "error"] as FilterId[]).map((f) => {
               const active = filter === f;
-              const c =
-                f === "all" ? colors.foreground : LEVEL_COLOR[f as LogLevel];
+              const c = f === "all" ? colors.foreground : LEVEL_COLOR[f as LogLevel];
               return (
                 <Pressable
                   key={f}
@@ -96,9 +188,24 @@ export default function LogsScreen() {
                 {autoscroll ? "AUTO" : "PAUSED"}
               </Text>
             </Pressable>
-            <Pressable onPress={clearLogs} style={{ padding: 6 }}>
-              <Feather name="trash-2" size={16} color={colors.destructive} />
-            </Pressable>
+          </View>
+          <View style={{ flexDirection: "row", gap: 6, marginTop: 8 }}>
+            <ToolBtn icon="download" label="JSON" onPress={exportJson} colors={colors} disabled={entries.length === 0} />
+            <ToolBtn icon="file-text" label="TXT" onPress={exportTxt} colors={colors} disabled={entries.length === 0} />
+            <View style={{ flex: 1 }} />
+            <ToolBtn
+              icon="trash-2"
+              label="Clear"
+              onPress={() =>
+                Alert.alert("Clear all logs?", "Removes the local log buffer.", [
+                  { text: "Cancel", style: "cancel" },
+                  { text: "Clear", style: "destructive", onPress: clearLogs },
+                ])
+              }
+              colors={colors}
+              destructive
+              disabled={entries.length === 0}
+            />
           </View>
         </View>
 
@@ -150,6 +257,45 @@ export default function LogsScreen() {
         </ScrollView>
       </View>
     </>
+  );
+}
+
+function ToolBtn({
+  icon,
+  label,
+  onPress,
+  disabled,
+  destructive,
+  colors,
+}: {
+  icon: keyof typeof import("@expo/vector-icons").Feather.glyphMap;
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  destructive?: boolean;
+  colors: ReturnType<typeof useColors>;
+}) {
+  const c = destructive ? colors.destructive : colors.primary;
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 5,
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        borderRadius: 8,
+        borderWidth: 1,
+        borderColor: disabled ? colors.border : c,
+        opacity: disabled ? 0.4 : 1,
+        backgroundColor: c + "11",
+      }}
+    >
+      <Feather name={icon} size={12} color={c} />
+      <Text style={{ color: c, fontSize: 11, fontFamily: "Inter_600SemiBold" }}>{label}</Text>
+    </Pressable>
   );
 }
 

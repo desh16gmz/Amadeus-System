@@ -10,7 +10,6 @@ export interface ProviderConfig {
   apiKey?: string;
   baseUrl?: string;
   model?: string;
-  // Portkey: integration slug, e.g. "gemini" → model becomes @gemini/<model>
   integration?: string;
 }
 
@@ -26,9 +25,9 @@ export interface ChatMessage {
 }
 
 export const DEFAULT_MODELS: Record<ProviderId, string> = {
-  groq: "llama-3.3-70b-versatile",
+  groq: "openai/gpt-oss-120b",
   gemini: "gemini-2.5-flash",
-  openrouter: "deepseek/deepseek-chat-v3.1:free",
+  openrouter: "deepseek/deepseek-r1:free",
   portkey: "gemini-2.5-flash-lite",
   custom: "gpt-4o-mini",
   ollama: "llama3.2",
@@ -36,10 +35,11 @@ export const DEFAULT_MODELS: Record<ProviderId, string> = {
 
 export const FREE_MODEL_PRESETS: Record<ProviderId, string[]> = {
   groq: [
-    "llama-3.3-70b-versatile",
-    "llama-3.1-8b-instant",
     "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
+    "llama-3.1-8b-instant",
     "qwen/qwen3-32b",
+    "moonshotai/kimi-k2-instruct-0905",
   ],
   gemini: [
     "gemini-2.5-flash",
@@ -48,8 +48,8 @@ export const FREE_MODEL_PRESETS: Record<ProviderId, string[]> = {
     "gemini-2.0-flash-lite",
   ],
   openrouter: [
-    "deepseek/deepseek-chat-v3.1:free",
     "deepseek/deepseek-r1:free",
+    "deepseek/deepseek-chat-v3-0324:free",
     "meta-llama/llama-3.3-70b-instruct:free",
     "google/gemini-2.0-flash-exp:free",
     "qwen/qwen3-235b-a22b:free",
@@ -58,14 +58,23 @@ export const FREE_MODEL_PRESETS: Record<ProviderId, string[]> = {
   portkey: [
     "gemini-2.5-flash-lite",
     "gemini-2.5-flash",
-    "llama-3.3-70b-versatile",
+    "openai/gpt-oss-120b",
     "claude-3-5-haiku-latest",
   ],
   custom: [],
   ollama: ["llama3.2", "qwen2.5", "mistral", "phi3"],
 };
 
+// Client-side stop sequences (used for sanitize() trimming, NOT all sent on the wire).
 const STOP_SEQUENCES = ["\nDesh:", "Desh:", "\nKurisu:", "Kurisu:", "\nMe:", "Me:", "\nUser:", "User:"];
+
+// Network-safe stop list: many providers (Gemini REST, Portkey gateway proxies, several
+// OpenRouter routes) reject stop strings containing newline characters or duplicates.
+// Strip \n, dedupe, cap at 4 entries.
+const NET_STOPS = Array.from(
+  new Set(STOP_SEQUENCES.map((s) => s.replace(/\n/g, "").trim()).filter(Boolean))
+).slice(0, 4);
+
 const MAX_TOKENS = 600;
 
 export function defaultSettings(): RouterSettings {
@@ -120,11 +129,7 @@ export function streamChat(opts: {
 
   const done = (async (): Promise<{ provider: ProviderId; text: string }> => {
     if (order.length === 0) {
-      pushLog({
-        level: "error",
-        message: "No AI provider enabled",
-        detail: "Open Providers and toggle one with a valid key.",
-      });
+      pushLog({ level: "error", message: "No AI provider enabled", detail: "Open Providers and toggle one with a valid key." });
       throw new RouterError("No AI provider configured. Add an API key in Settings.", []);
     }
     for (const id of order) {
@@ -135,13 +140,7 @@ export function streamChat(opts: {
       try {
         opts.onProvider?.(id);
         const text = await runProvider(cfg, opts.messages, controller.signal, opts.onChunk);
-        pushLog({
-          level: "success",
-          provider: id,
-          model: modelLabel,
-          message: `OK · ${text.length} chars`,
-          durationMs: Date.now() - t0,
-        });
+        pushLog({ level: "success", provider: id, model: modelLabel, message: `OK · ${text.length} chars`, durationMs: Date.now() - t0 });
         return { provider: id, text };
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -151,13 +150,8 @@ export function streamChat(opts: {
         }
         const status = extractStatus(msg);
         pushLog({
-          level: "error",
-          provider: id,
-          model: modelLabel,
-          message: shortMessage(msg),
-          detail: msg,
-          status,
-          durationMs: Date.now() - t0,
+          level: "error", provider: id, model: modelLabel,
+          message: shortMessage(msg), detail: msg, status, durationMs: Date.now() - t0,
         });
         providerErrors.push({ provider: id, error: msg });
       }
@@ -171,8 +165,10 @@ export function streamChat(opts: {
 
 function effectiveModelLabel(cfg: ProviderConfig): string {
   if (cfg.id === "portkey") {
-    const slug = (cfg.integration || "").trim();
-    return slug ? `@${slug}/${cfg.model || ""}` : cfg.model || "";
+    const slug = (cfg.integration || "").trim().replace(/^@/, "");
+    const m = cfg.model || "";
+    if (m.startsWith("@")) return m;
+    return slug ? `@${slug}/${m}` : m;
   }
   return cfg.model || DEFAULT_MODELS[cfg.id];
 }
@@ -188,7 +184,6 @@ function shortMessage(msg: string): string {
   return msg.slice(0, 80);
 }
 
-// Smart endpoint resolver for Custom + Portkey: avoid double-suffixing.
 function resolveChatEndpoint(baseRaw: string): string {
   const base = (baseRaw || "").trim().replace(/\/$/, "");
   if (!base) throw new Error("Custom endpoint not configured");
@@ -209,19 +204,16 @@ async function runProvider(
         url: "https://api.groq.com/openai/v1/chat/completions",
         apiKey: cfg.apiKey,
         model: cfg.model || DEFAULT_MODELS.groq,
-        messages,
-        signal,
-        onChunk,
+        messages, signal, onChunk, sendStop: true,
       });
     case "openrouter":
       return openAICompat({
         url: "https://openrouter.ai/api/v1/chat/completions",
         apiKey: cfg.apiKey,
         model: cfg.model || DEFAULT_MODELS.openrouter,
-        messages,
-        signal,
-        onChunk,
+        messages, signal, onChunk,
         extraHeaders: { "HTTP-Referer": "https://amadeus.local", "X-Title": "AMADEUS" },
+        sendStop: true,
       });
     case "portkey": {
       const slug = (cfg.integration || "").trim().replace(/^@/, "");
@@ -231,40 +223,33 @@ async function runProvider(
         url: "https://api.portkey.ai/v1/chat/completions",
         apiKey: cfg.apiKey,
         model,
-        messages,
-        signal,
-        onChunk,
+        messages, signal, onChunk,
         extraHeaders: cfg.apiKey ? { "x-portkey-api-key": cfg.apiKey } : {},
+        // Portkey proxies through to many providers; some integrations (Gemini, Anthropic)
+        // reject the OpenAI `stop` field. Skip it to maximize compatibility.
+        sendStop: false,
       });
     }
-    case "custom": {
-      const url = resolveChatEndpoint(cfg.baseUrl || "");
+    case "custom":
       return openAICompat({
-        url,
+        url: resolveChatEndpoint(cfg.baseUrl || ""),
         apiKey: cfg.apiKey,
         model: cfg.model || DEFAULT_MODELS.custom,
-        messages,
-        signal,
-        onChunk,
+        messages, signal, onChunk, sendStop: true,
       });
-    }
     case "ollama": {
       const base = (cfg.baseUrl || "http://localhost:11434").replace(/\/$/, "");
       return ollamaChat({
         url: `${base}/api/chat`,
         model: cfg.model || DEFAULT_MODELS.ollama,
-        messages,
-        signal,
-        onChunk,
+        messages, signal, onChunk,
       });
     }
     case "gemini":
       return geminiStream({
         apiKey: cfg.apiKey || "",
         model: cfg.model || DEFAULT_MODELS.gemini,
-        messages,
-        signal,
-        onChunk,
+        messages, signal, onChunk,
       });
   }
 }
@@ -287,8 +272,17 @@ async function openAICompat(opts: {
   signal: AbortSignal;
   onChunk: (s: string) => void;
   extraHeaders?: Record<string, string>;
+  sendStop?: boolean;
 }): Promise<string> {
   if (!opts.apiKey) throw new Error("Missing API key");
+  const body: Record<string, unknown> = {
+    model: opts.model,
+    stream: true,
+    messages: opts.messages,
+    temperature: 0.7,
+    max_tokens: MAX_TOKENS,
+  };
+  if (opts.sendStop) body.stop = NET_STOPS;
   const res = await expoFetch(opts.url, {
     method: "POST",
     signal: opts.signal,
@@ -297,14 +291,7 @@ async function openAICompat(opts: {
       Authorization: `Bearer ${opts.apiKey}`,
       ...(opts.extraHeaders || {}),
     },
-    body: JSON.stringify({
-      model: opts.model,
-      stream: true,
-      messages: opts.messages,
-      temperature: 0.7,
-      max_tokens: MAX_TOKENS,
-      stop: STOP_SEQUENCES,
-    }),
+    body: JSON.stringify(body),
   });
   if (!res.ok || !res.body) {
     const t = await safeText(res);
@@ -321,10 +308,7 @@ async function openAICompat(opts: {
       if (typeof delta === "string" && delta.length > 0) {
         assembled += delta;
         const cleaned = sanitize(assembled);
-        if (cleaned.length < assembled.length) {
-          stopped = true;
-          return;
-        }
+        if (cleaned.length < assembled.length) { stopped = true; return; }
         opts.onChunk(delta);
       }
     } catch {
@@ -335,21 +319,14 @@ async function openAICompat(opts: {
 }
 
 async function ollamaChat(opts: {
-  url: string;
-  model: string;
-  messages: ChatMessage[];
-  signal: AbortSignal;
-  onChunk: (s: string) => void;
+  url: string; model: string; messages: ChatMessage[]; signal: AbortSignal; onChunk: (s: string) => void;
 }): Promise<string> {
   const res = await expoFetch(opts.url, {
-    method: "POST",
-    signal: opts.signal,
+    method: "POST", signal: opts.signal,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: opts.model,
-      stream: true,
-      messages: opts.messages,
-      options: { num_predict: MAX_TOKENS, stop: STOP_SEQUENCES, temperature: 0.7 },
+      model: opts.model, stream: true, messages: opts.messages,
+      options: { num_predict: MAX_TOKENS, stop: NET_STOPS, temperature: 0.7 },
     }),
   });
   if (!res.ok || !res.body) {
@@ -358,9 +335,7 @@ async function ollamaChat(opts: {
   }
   const reader = (res.body as ReadableStream<Uint8Array>).getReader();
   const decoder = new TextDecoder();
-  let buf = "";
-  let assembled = "";
-  let stopped = false;
+  let buf = ""; let assembled = ""; let stopped = false;
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
@@ -376,26 +351,17 @@ async function ollamaChat(opts: {
         if (typeof piece === "string" && piece.length) {
           assembled += piece;
           const cleaned = sanitize(assembled);
-          if (cleaned.length < assembled.length) {
-            stopped = true;
-            continue;
-          }
+          if (cleaned.length < assembled.length) { stopped = true; continue; }
           opts.onChunk(piece);
         }
-      } catch {
-        // ignore
-      }
+      } catch { /* ignore */ }
     }
   }
   return sanitize(assembled);
 }
 
 async function geminiStream(opts: {
-  apiKey: string;
-  model: string;
-  messages: ChatMessage[];
-  signal: AbortSignal;
-  onChunk: (s: string) => void;
+  apiKey: string; model: string; messages: ChatMessage[]; signal: AbortSignal; onChunk: (s: string) => void;
 }): Promise<string> {
   if (!opts.apiKey) throw new Error("Missing API key");
   const sys = opts.messages.filter((m) => m.role === "system").map((m) => m.content).join("\n\n");
@@ -407,8 +373,7 @@ async function geminiStream(opts: {
     }));
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${opts.model}:streamGenerateContent?alt=sse&key=${opts.apiKey}`;
   const res = await expoFetch(url, {
-    method: "POST",
-    signal: opts.signal,
+    method: "POST", signal: opts.signal,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       contents,
@@ -416,7 +381,8 @@ async function geminiStream(opts: {
       generationConfig: {
         temperature: 0.7,
         maxOutputTokens: MAX_TOKENS,
-        stopSequences: STOP_SEQUENCES,
+        // Gemini rejects newlines in stopSequences. NET_STOPS is already cleaned.
+        stopSequences: NET_STOPS,
       },
     }),
   });
@@ -424,8 +390,7 @@ async function geminiStream(opts: {
     const t = await safeText(res);
     throw new Error(`HTTP ${res.status}: ${t.slice(0, 400)}`);
   }
-  let assembled = "";
-  let stopped = false;
+  let assembled = ""; let stopped = false;
   await readSSE(res.body, (data) => {
     if (stopped) return;
     try {
@@ -436,17 +401,12 @@ async function geminiStream(opts: {
           if (typeof p?.text === "string" && p.text.length) {
             assembled += p.text;
             const cleaned = sanitize(assembled);
-            if (cleaned.length < assembled.length) {
-              stopped = true;
-              return;
-            }
+            if (cleaned.length < assembled.length) { stopped = true; return; }
             opts.onChunk(p.text);
           }
         }
       }
-    } catch {
-      // ignore
-    }
+    } catch { /* ignore */ }
   });
   return sanitize(assembled);
 }
@@ -490,9 +450,7 @@ export async function oneShot(opts: {
     settings: opts.settings,
     messages: opts.messages,
     intent: opts.intent,
-    onChunk: (d) => {
-      full += d;
-    },
+    onChunk: (d) => { full += d; },
   });
   await h.done;
   return sanitize(full);

@@ -17,6 +17,7 @@ import {
 } from "@/lib/ai/router";
 import { EconomyEvent, EconomyState, levelFromXP, rolloverIfNeeded, todayKey } from "@/lib/economy";
 import { MemoryNode, recall, summarizeRecall } from "@/lib/memory";
+import { AiSkill, applyAssessment, parseAssessmentJson } from "@/lib/skills";
 import { loadJSON, saveJSON, uid } from "@/lib/storage";
 import {
   ChatTurn,
@@ -28,7 +29,7 @@ import {
   Task,
   VerificationSession,
 } from "@/lib/types";
-import { KURISU_SYSTEM_PROMPT, PROACTIVE_PROMPT, VERIFICATION_JUDGE, VERIFICATION_PROMPT } from "@/constants/persona";
+import { KURISU_SYSTEM_PROMPT, PROACTIVE_PROMPT, SKILL_ASSESS_PROMPT, VERIFICATION_JUDGE, VERIFICATION_PROMPT } from "@/constants/persona";
 
 const KEY = {
   settings: "amadeus.settings.v1",
@@ -41,6 +42,8 @@ const KEY = {
   economy: "amadeus.economy.v1",
   memory: "amadeus.memory.v1",
   mode: "amadeus.mode.v1",
+  aiskills: "amadeus.aiskills.v1",
+  pfp: "amadeus.pfp.v1",
 };
 
 interface Ctx {
@@ -92,6 +95,15 @@ interface Ctx {
 
   memory: MemoryNode[];
 
+  // AI-driven skill engine (LifeRPG)
+  aiSkills: AiSkill[];
+  resetAiSkills: () => void;
+  lastSkillAward: { ts: number; comment?: string; awarded: { name: string; rank: string; fragments: number }[] } | null;
+
+  // Custom overlay avatar
+  pfpUri: string | null;
+  setPfpUri: (uri: string | null) => void;
+
   // discipline scores (derived)
   scores: { discipline: number; focus: number; productivity: number };
 }
@@ -118,6 +130,69 @@ function seedEconomy(): EconomyState {
   };
 }
 
+function buildContextSnapshot(s: {
+  tasks: Task[];
+  habits: Habit[];
+  missions: Mission[];
+  finance: FinanceEntry[];
+  economy: EconomyState;
+  aiSkills: AiSkill[];
+}): string {
+  const now = Date.now();
+  const t = todayKey();
+  const open = s.tasks.filter((x) => x.status === "open");
+  const overdue = open.filter((x) => x.dueAt && x.dueAt < now);
+  const completedToday = s.tasks.filter(
+    (x) => x.status === "completed" && new Date(x.createdAt).toDateString() === new Date().toDateString()
+  );
+  const failedToday = s.tasks.filter(
+    (x) => x.status === "failed" && new Date(x.createdAt).toDateString() === new Date().toDateString()
+  );
+  const habitDoneToday = s.habits.filter((h) => h.lastCompleted === t);
+  const habitPending = s.habits.filter((h) => h.lastCompleted !== t);
+  const last7 = now - 7 * 86400_000;
+  const recentFinance = s.finance.filter((f) => f.ts >= last7);
+  const income7 = recentFinance.filter((f) => f.kind === "income").reduce((a, b) => a + b.amount, 0);
+  const expense7 = recentFinance.filter((f) => f.kind === "expense").reduce((a, b) => a + b.amount, 0);
+  const activeMissions = s.missions.filter((m) => m.steps.some((st) => !st.done));
+  const topSkills = [...s.aiSkills].sort((a, b) => b.fragments - a.fragments).slice(0, 5);
+
+  const lines: string[] = [];
+  lines.push("=== CURRENT STATE (refer to this when Desh asks about his data) ===");
+  lines.push(`Tokens ${s.economy.tokens} · Level ${s.economy.level} · XP ${s.economy.xp} · Penalty x${s.economy.penaltyMultiplier} · Streak ${s.economy.streak}`);
+  lines.push(
+    `Tasks: ${open.length} open${overdue.length ? ` (${overdue.length} OVERDUE)` : ""}, ${completedToday.length} done today, ${failedToday.length} failed today`
+  );
+  if (open.length > 0) {
+    const top = open.slice(0, 5).map((x) => {
+      const due = x.dueAt ? ` due ${new Date(x.dueAt).toLocaleString([], { hour: "2-digit", minute: "2-digit", month: "short", day: "numeric" })}` : "";
+      return `  • [${x.difficulty}] ${x.title} (+${x.reward}t${due})`;
+    });
+    lines.push("Open tasks:\n" + top.join("\n"));
+  }
+  lines.push(`Habits: ${habitDoneToday.length}/${s.habits.length} done today${habitPending.length ? ". Pending: " + habitPending.slice(0, 4).map((h) => `${h.title} (${h.start}-${h.end})`).join(", ") : ""}`);
+  if (activeMissions.length > 0) {
+    lines.push(
+      "Active quests/missions:\n" +
+        activeMissions.slice(0, 3).map((m) => {
+          const done = m.steps.filter((st) => st.done).length;
+          return `  • ${m.title} — ${done}/${m.steps.length} steps`;
+        }).join("\n")
+    );
+  }
+  if (recentFinance.length > 0) {
+    lines.push(`Finance (last 7d): +${income7} income / -${expense7} expense across ${recentFinance.length} entries`);
+  }
+  if (topSkills.length > 0) {
+    lines.push(
+      "Top skills:\n" +
+        topSkills.map((sk) => `  • ${sk.name} — ${sk.rank} lv${sk.level} (${sk.fragments} frags)`).join("\n")
+    );
+  }
+  lines.push("=== END STATE ===");
+  return lines.join("\n");
+}
+
 function rewardForDifficulty(d: Task["difficulty"]): number {
   switch (d) {
     case "trivial": return 5;
@@ -142,6 +217,9 @@ export function AmadeusProvider({ children }: { children: React.ReactNode }) {
   const [economy, setEconomy] = useState<EconomyState>(seedEconomy());
   const [memory, setMemory] = useState<MemoryNode[]>([]);
   const [verification, setVerification] = useState<VerificationSession | null>(null);
+  const [aiSkills, setAiSkills] = useState<AiSkill[]>([]);
+  const [lastSkillAward, setLastSkillAward] = useState<Ctx["lastSkillAward"]>(null);
+  const [pfpUri, setPfpUriState] = useState<string | null>(null);
 
   const [isStreaming, setStreaming] = useState(false);
   const [activeProvider, setActiveProvider] = useState<ProviderId | null>(null);
@@ -151,7 +229,7 @@ export function AmadeusProvider({ children }: { children: React.ReactNode }) {
   // ---------- bootstrap ----------
   useEffect(() => {
     (async () => {
-      const [s, c, t, h, m, f, st, e, mem, md] = await Promise.all([
+      const [s, c, t, h, m, f, st, e, mem, md, sk, pf] = await Promise.all([
         loadJSON<RouterSettings>(KEY.settings, defaultSettings()),
         loadJSON<ChatTurn[]>(KEY.chat, []),
         loadJSON<Task[]>(KEY.tasks, []),
@@ -162,6 +240,8 @@ export function AmadeusProvider({ children }: { children: React.ReactNode }) {
         loadJSON<EconomyState>(KEY.economy, seedEconomy()),
         loadJSON<MemoryNode[]>(KEY.memory, []),
         loadJSON<CognitiveMode>(KEY.mode, "idle"),
+        loadJSON<AiSkill[]>(KEY.aiskills, []),
+        loadJSON<string | null>(KEY.pfp, null),
       ]);
       // merge defaults so newly added providers appear
       const def = defaultSettings();
@@ -178,6 +258,8 @@ export function AmadeusProvider({ children }: { children: React.ReactNode }) {
       setEconomy(rolloverIfNeeded(e));
       setMemory(mem);
       setModeState(md);
+      setAiSkills(sk);
+      setPfpUriState(pf);
       setReady(true);
     })();
   }, []);
@@ -193,6 +275,8 @@ export function AmadeusProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => { if (ready) saveJSON(KEY.economy, economy); }, [ready, economy]);
   useEffect(() => { if (ready) saveJSON(KEY.memory, memory.slice(-500)); }, [ready, memory]);
   useEffect(() => { if (ready) saveJSON(KEY.mode, mode); }, [ready, mode]);
+  useEffect(() => { if (ready) saveJSON(KEY.aiskills, aiSkills); }, [ready, aiSkills]);
+  useEffect(() => { if (ready) saveJSON(KEY.pfp, pfpUri); }, [ready, pfpUri]);
 
   // ---------- helpers ----------
   const setSettings = useCallback((s: RouterSettings) => setSettingsState(s), []);
@@ -231,8 +315,7 @@ export function AmadeusProvider({ children }: { children: React.ReactNode }) {
       const systemBlocks = [
         KURISU_SYSTEM_PROMPT,
         `Current cognitive mode: ${mode.toUpperCase()}.`,
-        `Reward tokens: ${economy.tokens}. XP: ${economy.xp}. Level ${economy.level}. Penalty multiplier: x${economy.penaltyMultiplier}.`,
-        `Open tasks: ${tasks.filter((t) => t.status === "open").length}. Failed today: ${tasks.filter((t) => t.status === "failed").length}.`,
+        buildContextSnapshot({ tasks, habits, missions, finance, economy, aiSkills }),
         memoryBlock || "",
         extraSystem || "",
       ]
@@ -249,7 +332,7 @@ export function AmadeusProvider({ children }: { children: React.ReactNode }) {
         { role: "user" as const, content: userText },
       ];
     },
-    [memory, mode, economy, tasks, chat]
+    [memory, mode, economy, tasks, habits, missions, finance, aiSkills, chat]
   );
 
   const streamReply = useCallback(
@@ -459,6 +542,35 @@ export function AmadeusProvider({ children }: { children: React.ReactNode }) {
         pushEconomy(task.reward, `Reward: ${taskTitle}`, "reward");
         updateTask(task.id, { status: "completed" });
         rememberNode("task", `Completed & verified: ${taskTitle}. +${task.reward} tokens.`);
+        // Fire-and-forget AI skill assessment
+        (async () => {
+          try {
+            const existing = aiSkills.map((s) => ({ id: s.id, name: s.name, rank: s.rank, level: s.level }));
+            const raw = await oneShot({
+              settings,
+              intent: "reason",
+              messages: [
+                { role: "system", content: KURISU_SYSTEM_PROMPT },
+                { role: "user", content: SKILL_ASSESS_PROMPT(taskTitle, qa, existing) },
+              ],
+            });
+            const parsed = parseAssessmentJson(raw);
+            if (parsed && parsed.skills.length) {
+              setAiSkills((cur) => {
+                const { skills, awarded } = applyAssessment(cur, parsed, taskTitle);
+                setLastSkillAward({ ts: Date.now(), comment: parsed.comment, awarded });
+                pushSystem(
+                  `Skill assessment: ${awarded.map((a) => `${a.name} ${a.rank} +${a.fragments}`).join(" · ")}${parsed.comment ? ` — ${parsed.comment}` : ""}`,
+                  { kind: "system" }
+                );
+                rememberNode("task", `Skills earned from "${taskTitle}": ${awarded.map((a) => `${a.name}(${a.rank}+${a.fragments})`).join(", ")}`);
+                return skills;
+              });
+            }
+          } catch {
+            // silent — skill grading is non-critical
+          }
+        })();
       } else if (task) {
         const penalty = -Math.ceil(task.reward * 0.5 * economy.penaltyMultiplier);
         pushEconomy(penalty, `Verification failed: ${taskTitle}`, "penalty");
@@ -641,6 +753,14 @@ export function AmadeusProvider({ children }: { children: React.ReactNode }) {
     return { discipline, focus, productivity };
   }, [tasks, habits, economy.penaltyMultiplier]);
 
+  const resetAiSkills = useCallback(() => {
+    setAiSkills([]);
+    setLastSkillAward(null);
+    pushSystem("Skill ledger reset to zero. Start over, Desh — earn it from scratch.");
+  }, [pushSystem]);
+
+  const setPfpUri = useCallback((uri: string | null) => setPfpUriState(uri), []);
+
   const value: Ctx = {
     ready,
     settings, setSettings,
@@ -653,6 +773,8 @@ export function AmadeusProvider({ children }: { children: React.ReactNode }) {
     finance, addFinance, removeFinance,
     store, addStoreItem, removeStoreItem, redeem,
     economy, memory, scores,
+    aiSkills, resetAiSkills, lastSkillAward,
+    pfpUri, setPfpUri,
   };
 
   return <C.Provider value={value}>{children}</C.Provider>;

@@ -47,6 +47,19 @@ ${qa.map((x, i) => `Q${i + 1}: ${x.q}\nA${i + 1}: ${x.a}`).join("\n\n")}
 Judge whether the answers are coherent, specific, and consistent with actually having done the task. Reply with ONLY this JSON, nothing else:
 {"verdict":"pass"|"fail","confidence":0-100,"comment":"<one short Kurisu-voice line, no asterisks, no roleplay>"}`;
 
+export const SKILL_ASSESS_PROMPT = (taskTitle: string, qa: { q: string; a: string }[], existingSkills: { id: string; name: string; rank: string; level: number }[]) =>
+  `Desh just passed verification for: "${taskTitle}".
+His verification answers:
+${qa.map((x, i) => `Q${i + 1}: ${x.q}\nA${i + 1}: ${x.a}`).join("\n\n")}
+
+Existing skills he has trained:
+${existingSkills.length ? existingSkills.map((s) => `- ${s.name} (${s.rank}, lv${s.level}) [id:${s.id}]`).join("\n") : "(none yet)"}
+
+Decide which skills this task trained. Choose 1 to 3 skills total. Prefer reusing an existing skill (provide its id in "existingId") when the task plausibly trained it. Only invent a new skill if no existing one fits. Rank each skill F→E→D→C→B→A→S→SS→SSS based on how much THIS specific task contributed to mastery (most tasks are F-C, only genuinely difficult or sustained work earns A and above; SS/SSS are reserved for major breakthroughs).
+
+Respond with ONLY this JSON, no commentary:
+{"skills":[{"name":"<short skill>","rank":"<F-SSS>","reason":"<one short clause>","existingId":"<id or null>"}],"comment":"<one short Kurisu-voice line>"}`;
+
 export const PROACTIVE_PROMPT = (context: string) =>
   `You are Makise Kurisu monitoring Desh's discipline systems. Current state:
 ${context}

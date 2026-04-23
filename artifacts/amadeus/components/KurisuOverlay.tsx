@@ -1,9 +1,11 @@
+import * as ImagePicker from "expo-image-picker";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
 import {
   Animated,
   Dimensions,
+  Easing,
   PanResponder,
   Platform,
   Pressable,
@@ -23,8 +25,53 @@ export function KurisuOverlay() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { isStreaming, voiceLevel, chat, sendUser, abort, activeProvider } = useAmadeus();
+  const { isStreaming, voiceLevel, chat, sendUser, abort, activeProvider, pfpUri, setPfpUri } = useAmadeus();
   const dim = Dimensions.get("window");
+
+  // Idle breathing pulse + speaking pulse animations
+  const idle = useRef(new Animated.Value(0)).current;
+  const speak = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(idle, { toValue: 1, duration: 2200, useNativeDriver: false, easing: Easing.inOut(Easing.quad) }),
+        Animated.timing(idle, { toValue: 0, duration: 2200, useNativeDriver: false, easing: Easing.inOut(Easing.quad) }),
+      ])
+    ).start();
+  }, [idle]);
+
+  useEffect(() => {
+    if (isStreaming) {
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(speak, { toValue: 1, duration: 380, useNativeDriver: false }),
+          Animated.timing(speak, { toValue: 0, duration: 380, useNativeDriver: false }),
+        ])
+      ).start();
+    } else {
+      speak.stopAnimation();
+      Animated.timing(speak, { toValue: 0, duration: 200, useNativeDriver: false }).start();
+    }
+  }, [isStreaming, speak]);
+
+  const pickPfp = async () => {
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) return;
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.85,
+      });
+      if (!result.canceled && result.assets[0]) {
+        setPfpUri(result.assets[0].uri);
+      }
+    } catch {
+      // ignore
+    }
+  };
 
   const pan = useRef(
     new Animated.ValueXY({ x: dim.width - SIZE - 16, y: dim.height * 0.55 })
@@ -127,7 +174,7 @@ export function KurisuOverlay() {
           style={{ width: SIZE, height: SIZE, alignItems: "center", justifyContent: "center" }}
         >
           <Image
-            source={require("../assets/images/kurisu.png")}
+            source={pfpUri ? { uri: pfpUri } : require("../assets/images/kurisu.png")}
             style={{
               width: SIZE - 6,
               height: SIZE - 6,
@@ -137,8 +184,31 @@ export function KurisuOverlay() {
             contentFit="cover"
             transition={200}
           />
+          {/* idle breathing ring */}
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.pulse,
+              {
+                borderColor: colors.primary,
+                opacity: idle.interpolate({ inputRange: [0, 1], outputRange: [0.15, 0.45] }),
+                transform: [{ scale: idle.interpolate({ inputRange: [0, 1], outputRange: [1, 1.1] }) }],
+              },
+            ]}
+          />
           {isStreaming ? (
-            <View pointerEvents="none" style={[styles.pulse, { borderColor: colors.primary }]} />
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.pulse,
+                {
+                  borderColor: colors.primary,
+                  borderWidth: 2,
+                  opacity: speak.interpolate({ inputRange: [0, 1], outputRange: [0.4, 0.95] }),
+                  transform: [{ scale: speak.interpolate({ inputRange: [0, 1], outputRange: [1.05, 1.25] }) }],
+                },
+              ]}
+            />
           ) : null}
         </Pressable>
       </Animated.View>
@@ -173,6 +243,14 @@ export function KurisuOverlay() {
               Kurisu · {isStreaming ? activeProvider?.toUpperCase() || "ROUTING" : "STANDBY"}
             </Text>
             <View style={{ flex: 1 }} />
+            <Pressable onPress={pickPfp} style={{ padding: 6 }} hitSlop={6}>
+              <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>Avatar</Text>
+            </Pressable>
+            {pfpUri ? (
+              <Pressable onPress={() => setPfpUri(null)} style={{ padding: 6 }} hitSlop={6}>
+                <Text style={{ color: colors.destructive, fontSize: 11 }}>Reset</Text>
+              </Pressable>
+            ) : null}
             <Pressable onPress={() => router.push("/")} style={{ padding: 6 }}>
               <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>Open</Text>
             </Pressable>
