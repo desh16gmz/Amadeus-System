@@ -1,5 +1,4 @@
 uploads = []
-outputs = []
 
 [[generated]]
 id = "OB6_a07NKFpRheG9mrPHk"
@@ -12,3 +11,15 @@ id = "cmOyZnP4kCqFj9WztHL__"
 uri = "file://artifacts/amadeus/assets/images/kurisu.png"
 type = "image"
 title = "generated_image"
+
+[[outputs]]
+id = "7c_hmq0EbZ5J0YktAFcBw"
+uri = "file://amadeus-expo.zip"
+type = "unspecified"
+title = "AMADEUS — Expo Go (React Native)"
+
+[[outputs]]
+id = "8oshieFIGV2KmKQ35XcAV"
+uri = "file://amadeus-kotlin.zip"
+type = "unspecified"
+title = "AMADEUS — Kotlin Android (Jetpack Compose)"
