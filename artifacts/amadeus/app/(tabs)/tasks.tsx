@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 import React, { useState } from "react";
 import {
   Modal,
@@ -18,10 +19,16 @@ const DIFFS: Difficulty[] = ["trivial", "easy", "medium", "hard", "epic"];
 
 export default function TasksScreen() {
   const colors = useColors();
+  const router = useRouter();
   const {
-    tasks, addTask, removeTask, beginVerification, failTask,
+    tasks, addTask, removeTask, beginRichVerification, failTask,
     missions, addMission, toggleMissionStep, removeMission,
   } = useAmadeus();
+
+  async function handleVerify(taskId: string) {
+    await beginRichVerification(taskId);
+    router.push("/verification-exam" as never);
+  }
   const [show, setShow] = useState<"task" | "mission" | null>(null);
   const [tab, setTab] = useState<"open" | "done" | "missions">("open");
 
@@ -55,7 +62,7 @@ export default function TasksScreen() {
               <TaskRow
                 key={t.id}
                 task={t}
-                onVerify={() => beginVerification(t.id)}
+                onVerify={() => handleVerify(t.id)}
                 onFail={() => failTask(t.id)}
                 onDelete={() => removeTask(t.id)}
               />

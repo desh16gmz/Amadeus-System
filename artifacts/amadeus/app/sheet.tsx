@@ -69,7 +69,7 @@ function evalCell(raw: string, cells: Record<string, string>, depth = 0): string
   for (const fn of fns) {
     const re = new RegExp(`${fn.name}\\(([A-Z]+\\d+):([A-Z]+\\d+)\\)`, "g");
     expr = expr.replace(re, (_, a: string, b: string) => {
-      const vals = rangeValues(a, b, cells, depth, evalCell);
+      const vals = rangeValues(a, b, cells, depth, (s, d) => evalCell(s, cells, d));
       return String(fn.calc(vals));
     });
   }

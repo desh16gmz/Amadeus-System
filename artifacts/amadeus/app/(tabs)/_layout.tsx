@@ -49,8 +49,8 @@ export default function TabLayout() {
       <Tabs.Screen
         name="timeline"
         options={{
-          title: "Timeline",
-          tabBarLabel: "Time",
+          title: "Habit Clock",
+          tabBarLabel: "Habits",
           tabBarIcon: ({ color }) => <Feather name="clock" size={20} color={color} />,
         }}
       />

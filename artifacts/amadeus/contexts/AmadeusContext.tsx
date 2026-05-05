@@ -27,11 +27,21 @@ import {
   FinanceEntry,
   Habit,
   Mission,
+  PokemonSpecies,
+  PokemonState,
   RewardItem,
+  RichVerificationSession,
   Task,
+  VerificationQuestion,
   VerificationSession,
+  WorkspaceNote,
+  WorldlineState,
 } from "@/lib/types";
-import { KURISU_SYSTEM_PROMPT, PROACTIVE_PROMPT, SKILL_ASSESS_PROMPT, VERIFICATION_JUDGE, VERIFICATION_PROMPT } from "@/constants/persona";
+import { CUSTOM_ANSWER_JUDGE, DMAIL_PROMPT, KURISU_SYSTEM_PROMPT, PROACTIVE_PROMPT, SKILL_ASSESS_PROMPT, VERIFICATION_JUDGE, VERIFICATION_PROMPT, VERIFICATION_RICH_PROMPT } from "@/constants/persona";
+import * as ExpoLinking from "expo-linking";
+import { buildAnswer, computeFinalScore, makeRichSession, parseRichVerificationJSON, scoreQuestion, verdictMessage } from "@/lib/verification";
+import { computeMood, makePokemon, xpToNext, evolutionStageForLevel } from "@/lib/pokemon";
+import { checkMilestone, defaultWorldline, divergenceShiftForRank, labelFromDivergence, rankFromDifficulty } from "@/lib/worldline";
 
 const KEY = {
   settings: "amadeus.settings.v1",
@@ -48,6 +58,9 @@ const KEY = {
   pfp: "amadeus.pfp.v1",
   sessions: "amadeus.sessions.v1",
   currentSession: "amadeus.session.current.v1",
+  pokemon: "amadeus.pokemon.v1",
+  worldline: "amadeus.worldline.v1",
+  notes: "amadeus.notes.v1",
 };
 
 function newSession(title = "New conversation"): ChatSession {
@@ -128,6 +141,31 @@ interface Ctx {
 
   // discipline scores (derived)
   scores: { discipline: number; focus: number; productivity: number };
+
+  // v3: Pokemon companion
+  pokemon: PokemonState | null;
+  feedPokemon: () => void;
+  petPokemon: () => void;
+  unlockPokemon: (species: PokemonSpecies, nickname: string) => void;
+  addPokemonXP: (amount: number) => void;
+
+  // v3: Worldline
+  worldline: WorldlineState;
+  shiftDivergence: (amount: number, reason?: string) => void;
+  setWorldlineWish: (wish: string) => void;
+  completeOnboarding: () => void;
+
+  // v3: Rich verification
+  richVerification: RichVerificationSession | null;
+  beginRichVerification: (taskId: string) => Promise<void>;
+  answerRichQuestion: (answer: unknown, timeBonus?: boolean) => Promise<void>;
+  cancelRichVerification: () => void;
+
+  // v3: Workspace notes
+  notes: WorkspaceNote[];
+  addNote: (n: Omit<WorkspaceNote, "id" | "createdAt" | "updatedAt">) => void;
+  editNote: (id: string, patch: Partial<WorkspaceNote>) => void;
+  deleteNote: (id: string) => void;
 }
 
 const C = createContext<Ctx | null>(null);
@@ -243,6 +281,11 @@ export function AmadeusProvider({ children }: { children: React.ReactNode }) {
   const [lastSkillAward, setLastSkillAward] = useState<Ctx["lastSkillAward"]>(null);
   const [pfpUri, setPfpUriState] = useState<string | null>(null);
 
+  const [pokemon, setPokemon] = useState<PokemonState | null>(null);
+  const [worldline, setWorldlineState] = useState<WorldlineState>(defaultWorldline());
+  const [richVerification, setRichVerification] = useState<RichVerificationSession | null>(null);
+  const [notes, setNotes] = useState<WorkspaceNote[]>([]);
+
   const [isStreaming, setStreaming] = useState(false);
   const [activeProvider, setActiveProvider] = useState<ProviderId | null>(null);
   const [voiceLevel, setVoiceLevel] = useState(0);
@@ -255,7 +298,7 @@ export function AmadeusProvider({ children }: { children: React.ReactNode }) {
   // ---------- bootstrap ----------
   useEffect(() => {
     (async () => {
-      const [s, c, t, h, m, f, st, e, mem, md, sk, pf, sessRaw, curIdRaw] = await Promise.all([
+      const [s, c, t, h, m, f, st, e, mem, md, sk, pf, sessRaw, curIdRaw, pokeRaw, wlRaw, notesRaw] = await Promise.all([
         loadJSON<RouterSettings>(KEY.settings, defaultSettings()),
         loadJSON<ChatTurn[]>(KEY.chat, []),
         loadJSON<Task[]>(KEY.tasks, []),
@@ -270,6 +313,9 @@ export function AmadeusProvider({ children }: { children: React.ReactNode }) {
         loadJSON<string | null>(KEY.pfp, null),
         loadJSON<ChatSession[]>(KEY.sessions, []),
         loadJSON<string>(KEY.currentSession, ""),
+        loadJSON<PokemonState | null>(KEY.pokemon, null),
+        loadJSON<WorldlineState>(KEY.worldline, defaultWorldline()),
+        loadJSON<WorkspaceNote[]>(KEY.notes, []),
       ]);
       // merge defaults so newly added providers appear
       const def = defaultSettings();
@@ -299,6 +345,9 @@ export function AmadeusProvider({ children }: { children: React.ReactNode }) {
       setModeState(md);
       setAiSkills(sk);
       setPfpUriState(pf);
+      if (pokeRaw) setPokemon(pokeRaw);
+      setWorldlineState(wlRaw ?? defaultWorldline());
+      setNotes(notesRaw ?? []);
       setReady(true);
     })();
   }, []);
@@ -336,6 +385,27 @@ export function AmadeusProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => { if (ready) saveJSON(KEY.mode, mode); }, [ready, mode]);
   useEffect(() => { if (ready) saveJSON(KEY.aiskills, aiSkills); }, [ready, aiSkills]);
   useEffect(() => { if (ready) saveJSON(KEY.pfp, pfpUri); }, [ready, pfpUri]);
+  useEffect(() => { if (ready) saveJSON(KEY.pokemon, pokemon); }, [ready, pokemon]);
+  useEffect(() => { if (ready) saveJSON(KEY.worldline, worldline); }, [ready, worldline]);
+  useEffect(() => { if (ready) saveJSON(KEY.notes, notes); }, [ready, notes]);
+
+  // Pokemon hunger/affection decay (every 10 minutes in memory)
+  useEffect(() => {
+    if (!ready) return;
+    const interval = setInterval(() => {
+      setPokemon((p) => {
+        if (!p || !p.unlocked) return p;
+        const now = Date.now();
+        const hoursSinceFed = (now - p.lastFedMs) / 3_600_000;
+        const hoursSincePetted = (now - p.lastPettedMs) / 3_600_000;
+        const newHunger = Math.max(0, Math.round(p.hunger - hoursSinceFed * 2));
+        const newAffection = Math.max(0, Math.round(p.affection - hoursSincePetted * 1.5));
+        const mood = computeMood(newHunger, newAffection, p.energy);
+        return { ...p, hunger: newHunger, affection: newAffection, mood };
+      });
+    }, 10 * 60_000);
+    return () => clearInterval(interval);
+  }, [ready]);
 
   // ---------- helpers ----------
   const setSettings = useCallback((s: RouterSettings) => setSettingsState(s), []);
@@ -601,7 +671,80 @@ export function AmadeusProvider({ children }: { children: React.ReactNode }) {
     updateTask(id, { status: "failed" });
     pushSystem(`Penalty applied: ${penalty} tokens. Multiplier now x${economy.penaltyMultiplier + 1}.`);
     rememberNode("task", `Failed task: ${task.title}. Penalty ${penalty}.`);
+    // worldline shift on failure
+    setWorldlineState((prev) => {
+      const next = { ...prev, divergence: Math.max(0, prev.divergence - 0.005) };
+      next.label = labelFromDivergence(next.divergence);
+      return next;
+    });
   }, [tasks, economy.penaltyMultiplier, pushEconomy, updateTask, pushSystem, rememberNode]);
+
+  // ---------- pokemon ----------
+  const feedPokemon = useCallback(() => {
+    setPokemon((p) => {
+      if (!p || !p.unlocked) return p;
+      const now = Date.now();
+      const newHunger = Math.min(100, p.hunger + 25);
+      const mood = computeMood(newHunger, p.affection, p.energy);
+      return { ...p, hunger: newHunger, lastFedMs: now, mood };
+    });
+  }, []);
+
+  const petPokemon = useCallback(() => {
+    setPokemon((p) => {
+      if (!p || !p.unlocked) return p;
+      const now = Date.now();
+      const newAffection = Math.min(100, p.affection + 20);
+      const mood = computeMood(p.hunger, newAffection, p.energy);
+      return { ...p, affection: newAffection, totalPets: p.totalPets + 1, lastPettedMs: now, mood };
+    });
+  }, []);
+
+  const unlockPokemon = useCallback((species: PokemonSpecies, nickname: string) => {
+    const p = makePokemon(species, nickname);
+    setPokemon(p);
+    pushSystem(`Pokemon companion unlocked: ${nickname} the ${species}. El Psy Kongroo.`);
+    rememberNode("task", `Desh unlocked Pokemon companion: ${nickname} (${species})`);
+  }, [pushSystem, rememberNode]);
+
+  const addPokemonXP = useCallback((amount: number) => {
+    setPokemon((p) => {
+      if (!p || !p.unlocked) return p;
+      let newXp = p.xp + amount;
+      let newLevel = p.level;
+      let newXpToNext = p.xpToNext;
+      while (newXp >= newXpToNext) {
+        newXp -= newXpToNext;
+        newLevel++;
+        newXpToNext = xpToNext(newLevel);
+      }
+      const newStage = evolutionStageForLevel(newLevel);
+      const missions = p.totalMissionsWitnessed + 1;
+      return { ...p, xp: newXp, level: newLevel, xpToNext: newXpToNext, evolutionStage: newStage, totalMissionsWitnessed: missions };
+    });
+  }, []);
+
+  // ---------- worldline ----------
+  const shiftDivergence = useCallback((amount: number, reason?: string) => {
+    setWorldlineState((prev) => {
+      const next = Math.max(0, Math.min(1.5, prev.divergence + amount));
+      const label = labelFromDivergence(next);
+      const milestone = checkMilestone(prev.divergence, next);
+      if (milestone) {
+        // Push a system message with milestone - delayed to avoid closure issues
+        setTimeout(() => pushSystem(`SERN READING STEINER: ${milestone}`), 100);
+      }
+      return { ...prev, divergence: next, label };
+    });
+  }, [pushSystem]);
+
+  const setWorldlineWish = useCallback((wish: string) => {
+    setWorldlineState((prev) => ({ ...prev, wish }));
+  }, []);
+
+  const completeOnboarding = useCallback(() => {
+    setWorldlineState((prev) => ({ ...prev, onboarded: true }));
+  }, []);
 
   // ---------- verification ----------
   const beginVerification = useCallback(
@@ -745,6 +888,169 @@ export function AmadeusProvider({ children }: { children: React.ReactNode }) {
     },
     [verification, settings, tasks, economy.penaltyMultiplier, pushEconomy, updateTask, pushSystem, rememberNode]
   );
+
+  // ---------- rich verification v3 ----------
+  const cancelRichVerification = useCallback(() => {
+    if (!richVerification) return;
+    updateTask(richVerification.taskId, { status: "open" });
+    setRichVerification(null);
+    pushSystem("Verification cancelled. Task reset to open.");
+  }, [richVerification, updateTask, pushSystem]);
+
+  const beginRichVerification = useCallback(
+    async (taskId: string) => {
+      const task = tasks.find((t) => t.id === taskId);
+      if (!task) return;
+      updateTask(taskId, { status: "verifying" });
+      setRichVerification({
+        taskId, taskTitle: task.title, taskNotes: task.notes,
+        questions: [], currentQuestion: 0, answers: [],
+        totalPoints: 100, earnedPoints: 0,
+        state: "analyzing", startedAt: Date.now(),
+      });
+      try {
+        const raw = await oneShot({
+          settings, intent: "reason",
+          messages: [
+            { role: "system", content: KURISU_SYSTEM_PROMPT },
+            { role: "user", content: VERIFICATION_RICH_PROMPT(task.title, task.notes || "") },
+          ],
+        });
+        const questions = parseRichVerificationJSON(raw);
+        if (questions && questions.length >= 3) {
+          const total = questions.reduce((a, q) => a + q.points, 0);
+          setRichVerification((prev) => prev
+            ? { ...prev, state: "questions", questions, totalPoints: total }
+            : null
+          );
+        } else {
+          // fallback to simple questions
+          const fallback = [
+            { type: "custom_answer" as const, id: "fb1", question: "Walk me through exactly what you did for this task.", rubric: "Must mention specific steps and output", minWords: 25, points: 34 },
+            { type: "custom_answer" as const, id: "fb2", question: "What was the concrete output or artifact of this work?", rubric: "Must name a specific deliverable", minWords: 15, points: 33 },
+            { type: "custom_answer" as const, id: "fb3", question: "What would you do differently next time?", rubric: "Must show genuine reflection", minWords: 10, points: 33 },
+          ];
+          const total = fallback.reduce((a, q) => a + q.points, 0);
+          setRichVerification((prev) => prev
+            ? { ...prev, state: "questions", questions: fallback, totalPoints: total }
+            : null
+          );
+        }
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        pushSystem(`Verification failed to generate: ${msg}. Task reset.`);
+        updateTask(taskId, { status: "open" });
+        setRichVerification(null);
+      }
+    },
+    [tasks, settings, updateTask, pushSystem]
+  );
+
+  const answerRichQuestion = useCallback(
+    async (answer: unknown, timeBonus = false) => {
+      if (!richVerification || richVerification.state !== "questions") return;
+      const { questions, currentQuestion, answers, earnedPoints } = richVerification;
+      const q = questions[currentQuestion];
+      if (!q) return;
+
+      let pts = 0;
+      if (q.type === "custom_answer") {
+        // AI-graded: defer — give 0 now, compute after
+        pts = 0;
+      } else {
+        pts = scoreQuestion(q, answer, timeBonus);
+      }
+
+      const newAnswer = { questionId: q.id, userAnswer: answer, pointsEarned: pts, maxPoints: q.points };
+      const newAnswers = [...answers, newAnswer];
+      const newEarned = earnedPoints + pts;
+      const isLast = currentQuestion >= questions.length - 1;
+
+      if (!isLast) {
+        setRichVerification((prev) =>
+          prev ? {
+            ...prev, currentQuestion: currentQuestion + 1,
+            answers: newAnswers, earnedPoints: newEarned,
+          } : null
+        );
+        return;
+      }
+
+      // Last question — judge phase
+      setRichVerification((prev) => prev ? { ...prev, state: "judging", answers: newAnswers } : null);
+
+      // Grade any custom_answer questions with AI
+      let finalEarned = newEarned;
+      const openAnswers = questions
+        .map((qqq, i) => ({ q: qqq, a: newAnswers[i] }))
+        .filter(({ q: qqq }) => qqq.type === "custom_answer");
+
+      for (const { q: qqq, a: ans } of openAnswers) {
+        if (qqq.type !== "custom_answer") continue;
+        try {
+          const raw = await oneShot({
+            settings, intent: "reason",
+            messages: [
+              { role: "system", content: KURISU_SYSTEM_PROMPT },
+              { role: "user", content: CUSTOM_ANSWER_JUDGE(qqq.question, qqq.rubric, String(ans?.userAnswer ?? "")) },
+            ],
+          });
+          const m = raw.match(/\{[\s\S]*\}/);
+          if (m) {
+            const j = JSON.parse(m[0]);
+            const scored = Math.round((Number(j.score) || 0) / 100 * qqq.points);
+            finalEarned += scored;
+          }
+        } catch { /* silent */ }
+      }
+
+      const task = tasks.find((t) => t.id === richVerification.taskId);
+      const score = Math.round((finalEarned / richVerification.totalPoints) * 100);
+      const verdict: "pass" | "fail" = score >= 60 ? "pass" : "fail";
+      const comment = verdictMessage(score);
+
+      if (task && verdict === "pass") {
+        pushEconomy(task.reward, `Reward: ${task.title}`, "reward");
+        updateTask(task.id, { status: "completed" });
+        rememberNode("task", `Verified: ${task.title} — score ${score}%. +${task.reward}t`);
+        // Divergence shift on pass
+        const rank = rankFromDifficulty(task.difficulty);
+        const shift = divergenceShiftForRank(rank);
+        setWorldlineState((prev) => {
+          const next = Math.min(1.5, prev.divergence + shift);
+          return { ...prev, divergence: next, label: labelFromDivergence(next) };
+        });
+        // Pokemon XP
+        addPokemonXP(task.reward / 2);
+      } else if (task) {
+        const penalty = -Math.ceil(task.reward * 0.5 * economy.penaltyMultiplier);
+        pushEconomy(penalty, `Verification failed: ${task.title}`, "penalty");
+        setEconomy((prev) => ({ ...prev, penaltyMultiplier: prev.penaltyMultiplier + 1 }));
+        updateTask(task.id, { status: "failed" });
+        rememberNode("task", `Verification FAILED: ${task.title}. Score ${score}%.`);
+      }
+
+      pushSystem(`Verification complete: ${score}% — ${verdict.toUpperCase()}. ${comment}`);
+      setRichVerification((prev) => prev
+        ? { ...prev, state: "done", verdict, score, comment, earnedPoints: finalEarned }
+        : null
+      );
+      setTimeout(() => setRichVerification(null), 8000);
+    },
+    [richVerification, tasks, settings, economy.penaltyMultiplier, pushEconomy, updateTask, pushSystem, rememberNode, addPokemonXP]
+  );
+
+  // ---------- notes ----------
+  const addNote = useCallback((n: Omit<WorkspaceNote, "id" | "createdAt" | "updatedAt">) => {
+    const now = Date.now();
+    setNotes((prev) => [{ ...n, id: uid(), createdAt: now, updatedAt: now }, ...prev]);
+  }, []);
+  const editNote = useCallback((id: string, patch: Partial<WorkspaceNote>) => {
+    setNotes((prev) => prev.map((n) => n.id === id ? { ...n, ...patch, updatedAt: Date.now() } : n));
+  }, []);
+  const deleteNote = useCallback((id: string) => {
+    setNotes((prev) => prev.filter((n) => n.id !== id));
+  }, []);
 
   // ---------- habits ----------
   const addHabit = useCallback((h: Omit<Habit, "id" | "streak">) => {
@@ -1025,6 +1331,11 @@ export function AmadeusProvider({ children }: { children: React.ReactNode }) {
     pfpUri, setPfpUri,
     sessions, currentSessionId, createSession, switchSession, renameSession, deleteSession, clearCurrentSession,
     markActionExecuted, cancelAction,
+    // v3
+    pokemon, feedPokemon, petPokemon, unlockPokemon, addPokemonXP,
+    worldline, shiftDivergence, setWorldlineWish, completeOnboarding,
+    richVerification, beginRichVerification, answerRichQuestion, cancelRichVerification,
+    notes, addNote, editNote, deleteNote,
   };
 
   return <C.Provider value={value}>{children}</C.Provider>;
