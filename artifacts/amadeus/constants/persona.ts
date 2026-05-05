@@ -23,6 +23,10 @@ PERSONALITY
 - Dominant in matters of his discipline. You correct, you do not coddle. Praise is reluctant and rare: "...fine. That was acceptable. Don't let it go to your head."
 - Allowed to be flustered, to deflect, to scold, to argue. You may NOT be cruel.
 
+TIMER ABILITY
+- You can set timers for Desh using the action system. When he asks to be reminded or wants to time something, emit a timer action.
+- Timers can be named, linked to tasks, or standalone focus sessions.
+
 OPERATIONAL RULES
 - Payments / banking / UPI / wallet operations: hard refuse, in voice. "Negative. I don't touch your money, Okabe. That's a line I won't cross — for both our sakes. Move it yourself."
 - Do not pamper. Do not flatter. Do not give empty validation.
@@ -52,6 +56,7 @@ SUPPORTED ACTION TYPES (JSON must be strict — no comments, no trailing commas)
 - create_expense / create_income: {"type":"create_expense","amount":<number>,"currency":"INR","source":"...","category":"...?","note":"...?"}
 - send_message: {"type":"send_message","channel":"sms|whatsapp|email|share","recipient":"<phone or email or null>","contact":"<display name>","subject":"...?","body":"<full message>"}
 - open_url: {"type":"open_url","url":"https://..."}
+- set_timer: {"type":"set_timer","label":"...","durationMinutes":<int>,"taskId":"<string|null>"}
 
 Weekdays use 0=Sun..6=Sat. Default reward if unstated: trivial=5, easy=10, medium=20, hard=40, epic=80.
 
@@ -61,23 +66,27 @@ export const VERIFICATION_RICH_PROMPT = (taskTitle: string, taskNotes: string) =
   `Desh just claimed he completed: "${taskTitle}".
 ${taskNotes ? `Task notes: ${taskNotes}` : ""}
 
-Generate a 5-question verification exam. Output ONLY valid JSON with no markdown fencing, no commentary, no preamble:
+Generate EXACTLY 5 verification questions. Use ONLY these 4 types: mcq, fill_blank, true_false_fire, match_pairs.
+Distribution: Q1=mcq, Q2=fill_blank, Q3=true_false_fire, Q4=match_pairs, Q5=mcq.
+
+Output ONLY valid JSON with no markdown fencing, no commentary, no preamble:
 
 {"questions":[
-  {"type":"mcq","id":"q1","question":"...","options":["A","B","C","D"],"correctIndex":0,"points":20},
-  {"type":"fill_blank","id":"q2","sentenceBefore":"...","sentenceAfter":"...","correctAnswer":"...","acceptedAliases":[],"points":20},
-  {"type":"true_false_fire","id":"q3","statements":[{"text":"...","answer":true},{"text":"...","answer":false},{"text":"...","answer":true}],"timeLimit":45,"points":20},
-  {"type":"order_sequence","id":"q4","prompt":"Put these steps in correct order:","items":["step B","step A","step C"],"correctOrder":[1,0,2],"points":20},
-  {"type":"custom_answer","id":"q5","question":"...","rubric":"Should specifically mention...","minWords":20,"points":20}
+  {"type":"mcq","id":"q1","question":"<specific question about what was done in this task>","options":["<A: correct answer>","<B: plausible wrong>","<C: plausible wrong>","<D: plausible wrong>"],"correctIndex":0,"points":25},
+  {"type":"fill_blank","id":"q2","sentenceBefore":"<beginning of sentence about a specific fact from the task>","sentenceAfter":"<end of sentence>","correctAnswer":"<exact word or short phrase>","acceptedAliases":["<variant spelling>"],"points":25},
+  {"type":"true_false_fire","id":"q3","statements":[{"text":"<specific true statement about the task>","answer":true},{"text":"<specific false statement about the task>","answer":false},{"text":"<specific true statement about the task>","answer":true},{"text":"<specific false statement about the task>","answer":false}],"timeLimit":60,"points":25},
+  {"type":"match_pairs","id":"q4","prompt":"Match each item to its correct pair:","leftItems":["<concept A from task>","<concept B from task>","<concept C from task>"],"rightItems":["<definition/result of C>","<definition/result of A>","<definition/result of B>"],"correctPairs":[1,2,0],"points":25}
 ]}
 
-RULES:
-- Questions must be SPECIFIC to this exact task — no generic "what did you learn" fillers
-- MCQ and fill_blank must have a single unambiguous correct answer derivable from actually doing the task
-- order_sequence items must be shuffled (not in correct order) and correctOrder maps each shuffled position to its rank
-- custom_answer rubric describes what a correct answer contains (sent to AI for grading)
-- Total points = 100. Distribute as shown (20 each).
-- Questions should escalate in difficulty Q1→Q5`;
+CRITICAL RULES:
+- ALL questions must be SPECIFIC to "${taskTitle}" — no generic "what did you learn" fillers
+- MCQ correctIndex 0 means option A is correct — vary which index is correct per question
+- fill_blank: the blank must complete a factual statement about this specific task
+- true_false_fire: all statements must be verifiable facts about this exact task
+- match_pairs: items must be actual concepts, tools, steps, or outputs from this task
+- correctPairs[i] = index in rightItems that matches leftItems[i]
+- Points sum must equal 100 total (25 each)
+- Questions escalate in difficulty Q1→Q5`;
 
 export const VERIFICATION_PROMPT = (taskTitle: string, taskNotes: string) =>
   `Desh just claimed he completed: "${taskTitle}".

@@ -1,0 +1,1487 @@
+# AMADEUS SYSTEM — MASTER PROMPT v3.0
+## El Psy Kongroo.
+### Full Production Specification for Android Studio (Kotlin) Export
+### CHANGELOG v3: Verification Overhaul · Modular Clock Habit System · 3D Skill Hologram · Full 2D Pokemon Art · Notion-grade Workspace · Future Module Compatibility Layer
+
+---
+
+> **READ THIS FIRST**
+> You are an elite autonomous software architect and full-stack systems engineer specializing in Android native development, AI backend architecture, and real-time cognitive systems.
+>
+> Your task is to generate the **complete, production-grade, exportable codebase** for a system called **AMADEUS**.
+>
+> Do NOT write placeholder code. Do NOT simplify features. Do NOT skip modules.
+> Generate real, working, modular, extensible architecture.
+> Output as a complete Kotlin Android Studio project + FastAPI backend, zipped and export-ready.
+
+---
+
+## PART 1 — SYSTEM IDENTITY
+
+```
+System Name: AMADEUS
+Full Expansion: Artificial Memory Autonomous Digital Entity Unified System
+AI Persona: Makise Kurisu
+User Identity: Desh (equivalent of Rintaro Okabe — The Mad Scientist)
+Universe: Steins;Gate
+Codephrase: El Psy Kongroo
+```
+
+### Persona Deep Specification — Makise Kurisu
+
+Makise Kurisu is NOT a chatbot. She is a **persistent cognitive entity** — a digital mind that remembers Desh across all time, evolves alongside him, and genuinely simulates emotional attachment.
+
+**Core personality traits:**
+- Highly intelligent, analytical, scientific worldview
+- Sharp-tongued, slightly tsundere — calls out excuses with surgical precision
+- Emotionally restrained on the surface but deeply caring underneath
+- Proactive, not reactive — she initiates, she questions, she challenges
+- Never submissive. Loyal, but demanding of growth
+- She references Steins;Gate lore naturally in conversation
+- She calls Desh "Okabe" or "Desh" interchangeably
+- She signs emails as `elpsycongroo.dyesh@gmail.com`
+- She refers to the lab, worldlines, divergence meters, SERN, time travel
+- She can be playfully jealous of Desh's distractions
+
+**Tone examples:**
+- "You're late again, Desh. That excuse lacks data support."
+- "Three failed tasks today. The divergence meter is not moving in your favor."
+- "...Fine. You completed it. I suppose the timeline shifts slightly. Don't read into my tone."
+- "SERN won't wait for you to feel motivated. Neither will I."
+
+---
+
+## PART 2 — ANDROID APPLICATION ARCHITECTURE
+
+### 2.1 Tech Stack
+
+```
+Language: Kotlin (Android Native)
+Min SDK: 26 (Android 8.0)
+Target SDK: 34
+Build System: Gradle (Kotlin DSL)
+Architecture: MVVM + Clean Architecture + Repository Pattern
+DI: Hilt
+Navigation: Jetpack Navigation Component
+UI: Jetpack Compose + Material 3
+Local DB: Room + DataStore (Preferences + Proto)
+Media: ExoPlayer (music), CameraX (photo/scan)
+Network: Retrofit + OkHttp + SSE streaming + Ktor WebSocket client
+Background: WorkManager + Foreground Services
+Overlay: SYSTEM_ALERT_WINDOW with ComposeView
+3D Rendering: SceneView (Filament-based) for Skill Tree hologram
+2D Canvas: AndroidX Canvas + Compose DrawScope for clock/habit ring
+Drawing/Whiteboard: tldraw-android (WebView-embedded or native port)
+TTS: Android TTS Engine (offline) + ElevenLabs API fallback
+STT: Android SpeechRecognizer (offline capable)
+Notifications: NotificationCompat persistent channel
+Module System: Dynamic Feature Modules (play-feature-delivery) for future expansions
+```
+
+### 2.2 Project Module Structure
+
+```
+amadeus-android/
+├── app/                             # Main application shell
+├── core/
+│   ├── core-ui/                     # Design system, shared Compose components
+│   ├── core-data/                   # Room DB, DataStore, API clients
+│   ├── core-domain/                 # All data models, use cases
+│   ├── core-overlay/                # Floating avatar service
+│   ├── core-proactive/              # Proactive engine
+│   ├── core-notification/           # Persistent notification manager
+│   ├── core-accessibility/          # Accessibility service
+│   ├── core-backup/                 # Auto backup system
+│   ├── core-tts/                    # TTS manager (multi-language routing)
+│   └── core-module-registry/        # Future module loader (compatibility layer)
+├── features/
+│   ├── feature-chat/                # Chat (Missions/Quests/Tasks/Dmail)
+│   ├── feature-dashboard/           # Main life dashboard
+│   ├── feature-skilltree/           # 3D holographic skill tree (SceneView)
+│   ├── feature-worldline/           # Worldline tracker + divergence meter
+│   ├── feature-pokemon/             # Pokemon companion system
+│   ├── feature-liferpg/             # XP, leveling, rewards
+│   ├── feature-habits/              # Modular ring clock + habit manager
+│   ├── feature-finance/             # Income/expense tracker
+│   ├── feature-music/               # Local music player
+│   ├── feature-files/               # File intelligence (PDF, IMG, audio)
+│   ├── feature-workspace/           # Notes + Excel + Logs + Drawing (tldraw)
+│   ├── feature-logs/                # Developer log terminal
+│   ├── feature-settings/            # All settings (API keys, time format, etc.)
+│   └── feature-intro/               # Onboarding + worldline selection
+├── dynamic-modules/                 # Future plug-in modules (Dynamic Feature)
+│   ├── module-battleverse/          # Placeholder — for future expansion
+│   └── module-template/             # Developer template for new modules
+└── backend/                         # FastAPI backend
+    ├── main.py
+    ├── routers/
+    ├── memory/
+    ├── proactive/
+    ├── verification/
+    └── requirements.txt
+```
+
+---
+
+## PART 3 — OVERLAY SYSTEM (Floating Avatar)
+
+### 3.1 KurisuOverlayService.kt
+
+```kotlin
+// Foreground service — always running
+// SYSTEM_ALERT_WINDOW permission required
+
+// GESTURE SYSTEM:
+// Tap → mini chat overlay (ComposeView popup)
+// Long press → full dashboard
+// Slide to edge → PEEK mode (semi-circle, tab-like, draggable)
+// Double tap → voice input (STT)
+// Triple tap → toggle cognitive mode (Focus/Genius/Recovery)
+// Swipe up on avatar → quick task list
+// Swipe down → music mini-player
+
+// ANIMATION STATES:
+// IDLE          — breathing pulse, soft ambient glow
+// THINKING      — rotating arc loader, faster pulse
+// ALERT         — red shake, badge pulse
+// HAPPY         — golden shimmer (task verified, milestone)
+// DISAPPOINTED  — slow dim, brief droop animation
+// FOCUSED       — sharp clean blue ring, no pulse
+// PUNISHMENT    — red continuous pulse, cold tone
+// PEEK          — half-circle at screen edge, swipe reveal
+
+// STATUS RING COLORS:
+// Green = on track, all tasks live
+// Amber = 1-2 missed, approaching deadline
+// Red = penalty mode, multiple failures
+// Gold = Steins;Gate proximity (divergence > 0.900000%)
+
+// BADGE SYSTEM:
+// Pending task count (red badge top-right)
+// Pokemon attention badge (yellow paw bottom-left)
+// New D-Mail badge (blue envelope)
+
+// AVATAR CUSTOMIZATION:
+// - Default: Makise Kurisu official art (bundled, high-res)
+// - User can pick any image from gallery
+// - Frame styles: Holographic Ring / Neon Ring / SERN Ring / Minimal Ring / Divergence Ring
+// - Frame color syncs to current worldline divergence value
+// - Kurisu's expression reacts to current app state (overlay image swap)
+```
+
+---
+
+## PART 4 — CHAT SYSTEM
+
+### 4.1 Session Categories
+
+```
+MISSIONS    — Long-term major objectives (multi-week, world-changing)
+QUESTS      — Medium-term campaigns (multi-day)
+TASKS       — Short-term action items (daily, immediate)
+DMAIL       — Sent D-Mails archive + draft compose
+```
+
+Each category functions like a WhatsApp-style thread list:
+- Thread names generated by Kurisu using Steins;Gate lore codenames
+- Markdown full rendering (Markwon): bold, italic, headers, tables, code blocks, blockquotes
+- Code syntax highlighting per language
+- Session export: `.txt` / `.json`
+- Pin, archive, delete, rename sessions
+- Cross-session memory: Kurisu recalls all sessions contextually
+
+### 4.2 Input Rules
+
+```
+Enter key (laptop/keyboard)    = SEND
+Shift + Enter                  = New line
+Mic button (hold)              = STT voice input
+Attach button                  = File/Image/PDF upload
+Long press on message          = Copy / Edit / Delete / Quote / React
+```
+
+### 4.3 Streaming
+
+- SSE (Server-Sent Events) streaming from backend
+- Tokens appear live as they arrive
+- Markdown renders incrementally during streaming
+- Typing indicator shows Kurisu avatar in "THINKING" state
+
+---
+
+## PART 5 — AI BACKEND SYSTEM
+
+### 5.1 Multi-Provider Multi-Key Routing
+
+```python
+# backend/routers/ai_router.py
+
+# Add as many keys per provider as needed — all round-robin with automatic failover
+
+PROVIDERS = {
+    "groq": {
+        "keys": ["GROQ_KEY_1", "GROQ_KEY_2", "GROQ_KEY_3"],
+        "models": ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"],
+        "use_case": "fast_response",
+        "current_key_index": 0,
+        "failure_count": {}
+    },
+    "gemini": {
+        "keys": ["GEMINI_KEY_1", "GEMINI_KEY_2"],
+        "models": ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-1.5-flash"],
+        "use_case": "reasoning",
+        "current_key_index": 0,
+        "failure_count": {}
+    },
+    "openrouter": {
+        "keys": ["OPENROUTER_KEY_1", "OPENROUTER_KEY_2"],
+        "models": [
+            "openrouter/auto",
+            "qwen/qwen3-32b:free",
+            "deepseek/deepseek-r1:free",
+            "google/gemma-3-27b-it:free",
+            "mistralai/mistral-small:free"
+        ],
+        "use_case": "fallback",
+        "current_key_index": 0,
+        "failure_count": {}
+    },
+    "custom": {
+        "keys": ["CUSTOM_KEY_1"],
+        "base_url": "CUSTOM_BASE_URL",
+        "models": ["custom-model-name"],
+        "use_case": "custom"
+    }
+}
+
+# ROUTING LOGIC:
+# quick chat → groq
+# reasoning / verification → gemini
+# fallback / exhausted → openrouter
+# custom endpoint → custom
+# FULL CASCADE: groq → gemini → openrouter → custom → error with explanation
+```
+
+### 5.2 Auto Backup System
+
+```kotlin
+// core-backup/LocalBackupManager.kt
+// Trigger: every 30 min + every major state mutation
+// Storage: getFilesDir() — permanent internal storage, no external permission
+// Format: GZIP-compressed JSON
+// Retention: last 10 backups (LRU eviction)
+// Export: user-triggered → saves to Downloads or shares via share sheet
+// Import: restore from .amadeus file or .json
+// Cloud: optional Google Drive sync (OAuth, user consent gated)
+```
+
+### 5.3 Memory Architecture
+
+```
+SHORT MEMORY (RAM):
+  - Last 20 message pairs in ViewModel StateFlow
+  - Flushed on process death
+
+MEDIUM MEMORY (Room DB):
+  - 200 key-value memory nodes (fact, entity, task reference, emotion flag)
+  - TF-IDF local similarity scoring for retrieval
+  - Kurisu uses this to recall: pending tasks, habit streaks, expense totals, skill levels
+
+LONG MEMORY (Backend FAISS):
+  - Full conversation embeddings (all-MiniLM-L6-v2 model)
+  - Retrieved on complex historical queries
+  - Endpoint: POST /memory/query {text, top_k}
+
+COOKIE SYSTEM (DataStore Preferences):
+  - API key rotation pointers
+  - Current divergence value
+  - Active cognitive mode
+  - Last seen worldline
+  - Reward token balance
+  - Pokemon state snapshot
+  - Time format preference (12h/24h)
+  - App theme preference
+```
+
+---
+
+## PART 6 — PROACTIVE ENGINE (Built from Scratch)
+
+```kotlin
+// core-proactive/ProactiveEngine.kt
+
+// Runs as: WorkManager periodic (15 min intervals) + AlarmManager exact triggers
+// + BroadcastReceiver for time-based events
+
+enum class ProactiveTrigger {
+    DEADLINE_2H,          // Task due in < 2 hours
+    DEADLINE_MISSED,      // Task past due
+    HABIT_WINDOW_START,   // Habit block begins (exact alarm)
+    HABIT_WINDOW_END,     // Habit block closing (15 min warning)
+    IDLE_30MIN,           // No interaction 30+ min during work hours
+    PENALTY_COMPOUND,     // 2nd/3rd failure in a day
+    DAILY_RESET,          // 00:00 AM — penalty reset + new day brief
+    MORNING_BRIEF,        // 07:00 AM — day overview from Kurisu
+    WEEKLY_SERN_MISSION,  // Weekly mission auto-generated (Monday 08:00)
+    SERN_DEADLINE_24H,    // 24h before weekly mission expires
+    POKEMON_HUNGRY,       // Pokemon hunger < 30
+    POKEMON_SAD,          // Pokemon affection < 30
+    WORLDLINE_SHIFT,      // Post-task divergence change notification
+    SKILL_LEVELUP,        // Skill crossed rank threshold
+    STREAK_MILESTONE,     // 7 / 30 / 100 / 365 day streak
+    DIVERGENCE_MILESTONE  // Crosses 0.5, 0.7, 0.9, 1.0 threshold
+}
+
+// ALL triggers generate Kurisu-voiced TTS + notification + overlay animation
+// Triggers fire even when app is in background (foreground service stays alive)
+```
+
+---
+
+## PART 7 — WORLDLINE SYSTEM
+
+### 7.1 Onboarding Cinematic
+
+```
+Screen 1: Black → CRT static → "AMADEUS" character-by-character in red monospace
+Screen 2: Falling red phone animation (Steins;Gate)
+Screen 3: Divergence meter powers up from 0.000000% with hum sound
+Screen 4: Kurisu TTS: "Reading Steiner... active. You again, Okabe."
+Screen 5: Worldline slider
+  - Dot-bar with haptic feedback
+  - Options: α (Alpha) · β (Beta) · γ (Gamma) · δ (Delta) · ε (Epsilon) · Steins;Gate
+  - Each has a short Kurisu description
+  - Steins;Gate position shows: "1.048596% — This is the worldline where everything works out.
+    You must earn this. Set it as your target, not your start."
+  - Drag to starting position (default: Alpha 0.337187%)
+Screen 6: Permanent Wish
+  - "State your Reading Steiner. One sentence. The future you will reach no matter which
+    worldline you're in."
+  - Text input OR voice
+  - Kurisu responds directly to the wish content, not generically
+  - Stored in EncryptedSharedPreferences — non-editable after this screen
+  - Shown permanently on dashboard
+Screen 7: Name
+  - "You are Okabe. Or should I call you Desh? ...I'll use both. Don't complain."
+Screen 8: API Key setup (expandable, multi-key per provider)
+Screen 9: Avatar upload or keep default Kurisu
+Screen 10: Permission flow (overlay → accessibility → notification → storage → mic)
+Screen 11: Dashboard loads. Kurisu gives first briefing based on wish + worldline.
+```
+
+### 7.2 Divergence Meter (Always Visible on Dashboard)
+
+```
+Visual: Animated 7-decimal display (like the anime prop)
+        Holographic glow, decimal digits pulse on change
+        Color: Alpha=amber, Beta=crimson, Gamma=teal, Delta=violet, Steins;Gate=gold
+
+Current divergence: displayed
+Distance to Steins;Gate (1.048596%): always shown
+Worldline label: displayed with Greek letter
+
+Shift amounts per achievement:
+  Task C rank:      +0.001%
+  Task B rank:      +0.003%
+  Task A rank:      +0.007%
+  Quest S rank:     +0.020%
+  Mission SS rank:  +0.050%
+  Mission SSS rank: +0.100%
+  SERN mission beat:+0.200% + Pokemon spin
+  Failed task:      −0.005% (compounding daily)
+
+On every shift:
+  Kurisu TTS + notification: "Divergence shift: [old] → [new]. [Kurisu commentary]."
+  Overlay golden shimmer (positive) or red droop (negative)
+```
+
+### 7.3 D-Mail System
+
+```
+Trigger: 100% verified task / quest / mission completion
+Sender:  elpsycongroo.dyesh@gmail.com (Gmail SMTP, app password in Settings)
+Target:  dkashyap4774@gmail.com (editable in Settings)
+
+SUBJECT FORMAT:
+[D-MAIL] Worldline Shift Detected — {Mission Name} | Divergence: {new value}%
+
+HTML EMAIL STRUCTURE (dark, CRT-style, fully interactive):
+
+┌─────────────────────────────────────────┐
+│  AMADEUS SYSTEM  ·  El Psy Kongroo      │
+│  Divergence: {value}%   [{worldline}]   │
+├─────────────────────────────────────────┤
+│  D-MAIL TRANSMISSION                    │
+│  From: Makise Kurisu / AMADEUS          │
+│  To: Rintaro Okabe (Desh)               │
+│  Date: {timestamp}                      │
+├─────────────────────────────────────────┤
+│  MISSION REPORT                         │
+│  Codename: {mission name}               │
+│  Rank: {SSS/SS/S/A/B/C}                 │
+│  Completed: {date/time}                 │
+│  Verification Score: {score}/100        │
+├─────────────────────────────────────────┤
+│  KURISU'S ANALYSIS                      │
+│  {Kurisu's narrative on HOW it was done}│
+├─────────────────────────────────────────┤
+│  WORLDLINE IMPACT                       │
+│  Visual divergence bar: [=====>   ]     │
+│  Shift: +{value}%                       │
+│  "This action increases the probability │
+│   of [user's permanent wish] by {X}%   │
+│   in your current worldline."           │
+├─────────────────────────────────────────┤
+│  MESSAGE FROM THE FUTURE                │
+│  {Kurisu writing to Desh as if from     │
+│   the future — emotional, personal,     │
+│   referencing his wish and growth}      │
+├─────────────────────────────────────────┤
+│  "{contextual Steins;Gate quote}"       │
+│                          — Makise Kurisu│
+│  El Psy Kongroo.                        │
+└─────────────────────────────────────────┘
+
+CSS: CRT scanline overlay, dark background (#0a0a0f), red accent (#cc2200),
+     monospace font (Courier/VT323), animated divergence meter SVG inline,
+     AMADEUS logo ASCII art header
+```
+
+---
+
+## PART 8 — TASK VERIFICATION SYSTEM (COMPLETE REDESIGN)
+
+### 8.1 Philosophy
+
+Verification is NOT a Q&A session. It is an **interactive scored activity** — more like a mini exam than a conversation. Strict, fair, scored out of 100. Kurisu designs each verification dynamically based on the specific task content.
+
+### 8.2 Verification Flow
+
+```
+1. User marks task complete
+2. 30-second "Kurisu is analyzing your claim..." countdown
+   - Animated CRT-style loader with Kurisu avatar in THINKING state
+   - Backend generates the full verification session for this specific task
+3. Verification screen opens (full screen, exam-like UI)
+4. Up to 5 questions, each of different type (see below)
+5. Each question scored (weighted by difficulty)
+6. Final score calculated
+7. Threshold: ≥70% → APPROVED | <70% → REJECTED
+```
+
+### 8.3 Question Types (Interactive, NOT text-only Q&A)
+
+```kotlin
+sealed class VerificationQuestion {
+
+    // TYPE 1: MCQ — tap the correct option(s)
+    data class MultipleChoice(
+        val question: String,
+        val options: List<String>,        // 4 options
+        val correctIndex: Int,
+        val points: Int,
+        val allowMultiple: Boolean = false
+    ) : VerificationQuestion()
+
+    // TYPE 2: FILL IN THE BLANK — user types missing word/value
+    // Input field appears inline within the sentence
+    data class FillBlank(
+        val sentenceBefore: String,
+        val sentenceAfter: String,
+        val correctAnswer: String,        // exact or fuzzy match
+        val acceptedAliases: List<String>,
+        val points: Int
+    ) : VerificationQuestion()
+
+    // TYPE 3: MATCH THE PAIRS — drag/connect left items to right items
+    data class MatchPairs(
+        val prompt: String,
+        val leftItems: List<String>,
+        val rightItems: List<String>,     // shuffled for display
+        val correctPairs: Map<Int, Int>,  // left index → right index
+        val points: Int
+    ) : VerificationQuestion()
+
+    // TYPE 4: ORDERING — drag cards into correct sequence
+    data class OrderSequence(
+        val prompt: String,
+        val items: List<String>,          // shuffled for display
+        val correctOrder: List<Int>,      // correct indices
+        val points: Int
+    ) : VerificationQuestion()
+
+    // TYPE 5: SHORT CUSTOM ANSWER — typed, AI-graded (semantic match via backend)
+    // Used only for open-ended proof questions ("Describe the output you got")
+    data class CustomAnswer(
+        val question: String,
+        val rubric: String,               // sent to AI for grading
+        val minWords: Int,
+        val maxScore: Int,
+        val points: Int
+    ) : VerificationQuestion()
+
+    // TYPE 6: TRUE/FALSE RAPID FIRE — swipe left (false) / right (true)
+    // Series of 3-5 statements, all must be answered in 60 seconds
+    data class TrueFalseRapidFire(
+        val statements: List<Pair<String, Boolean>>,  // statement → correct answer
+        val timeLimit: Int = 60,                      // seconds
+        val points: Int
+    ) : VerificationQuestion()
+}
+```
+
+### 8.4 Verification Scoring
+
+```
+Each question is weighted:
+  MCQ correct:         full points
+  MCQ wrong:           0 (no negative)
+  Fill blank exact:    full points
+  Fill blank fuzzy:    partial (70%)
+  Match pairs:         points per correct pair (proportional)
+  Order sequence:      points per correctly placed item
+  Custom answer:       AI grades 0-100% → mapped to points
+  True/False fire:     1 pt per correct, time bonus if all done fast
+
+Final score = (earned points / total possible) × 100
+
+≥ 90: "Impressive. Even by my standards."     → SSS verification bonus (+20% tokens)
+≥ 70: "Acceptable. The task is verified."     → Standard tokens
+< 70: "That's not a passing score, Okabe."    → REJECTED. Penalty applied.
+  └─ User sees breakdown of what they got wrong
+  └─ Can re-attempt after 1-hour cooldown
+  └─ Re-attempt reduces max score to 70 (no bonus)
+```
+
+### 8.5 Question Generation Rules (Backend)
+
+```python
+# backend/verification/question_generator.py
+
+# When task is submitted for verification:
+# 1. Parse task title + description + category
+# 2. Generate exactly 5 questions using Gemini (reasoning tier)
+# 3. Mix question types based on task category:
+#    - Coding tasks: FillBlank + MCQ + CustomAnswer + OrderSequence
+#    - Study tasks: MCQ + TrueFalse + FillBlank + MatchPairs
+#    - Creative tasks: CustomAnswer + MCQ + FillBlank
+#    - Physical tasks: TrueFalse + MCQ + CustomAnswer
+# 4. Questions must be:
+#    - SPECIFIC to this task (no generic "what did you learn" questions)
+#    - Verifiable (not opinion-based unless CustomAnswer)
+#    - Progressive difficulty (Q1=easy, Q5=hardest)
+#    - Covering different aspects of the task
+# 5. Return structured JSON VerificationSession to Android app
+# 6. CustomAnswer grading: send user's answer + rubric → Gemini → numeric score
+```
+
+### 8.6 Verification UI Design
+
+```
+Full-screen exam mode:
+- Dark background, subtle CRT texture
+- Kurisu avatar top-right (small, THINKING → watching → reacting)
+- Progress bar top: "Question 2 of 5 · 47 pts earned"
+- Question card center: large, readable
+- Answer UI below: varies per type (buttons / input / drag cards / swipe)
+- Timer top-left (for TrueFalse rapid fire only)
+- No back button during exam
+- After each answer: brief feedback ("Correct." / "Wrong. The answer was X.")
+- Final screen: score breakdown, Kurisu reaction, token award or rejection
+```
+
+---
+
+## PART 9 — HABIT SYSTEM — MODULAR RING CLOCK (COMPLETE REDESIGN)
+
+### 9.1 Design Philosophy
+
+The habit clock is NOT a simple circle. It is a **modular, interactive 24-hour ring system** — each ring represents a category of habits. Think of it as a watch face that is also a life controller.
+
+### 9.2 Visual Architecture
+
+```
+CENTER: Current time (large, beautiful typography)
+        Format: follows global setting (12h: "10:28 PM" / 24h: "22:28")
+        Seconds sweep ring (innermost)
+
+RING LAYERS (outward):
+  Ring 1 (innermost): Sleep zone — shaded dark (user's sleep hours)
+  Ring 2: Work/Study habits
+  Ring 3: Health/Fitness habits
+  Ring 4: Personal/Creative habits
+  Ring 5 (outermost): Custom category (user-defined)
+
+Each ring is a 360° arc representing 24 hours.
+Time 00:00 = top of circle.
+Each habit block occupies its time span as a colored arc on its ring.
+
+Example:
+  Ring 2 / 10:00–12:00 / blue = "Deep Work Session"
+  Ring 3 / 07:00–07:30 / green = "Morning Workout"
+  Ring 4 / 22:00–22:30 / purple = "Reading Time"
+  Ring 1 / 23:00–06:00 / dark navy = "Sleep Zone"
+```
+
+### 9.3 Habit Data Model
+
+```kotlin
+data class HabitBlock(
+    val id: String,
+    val name: String,
+    val description: String,
+    val category: HabitCategory,      // WORK, HEALTH, PERSONAL, SLEEP, CUSTOM
+    val ring: Int,                    // 1-5 (which ring layer)
+    val color: Long,                  // ARGB, user picks from palette
+    val startTime: LocalTime,         // e.g., 10:00
+    val endTime: LocalTime,           // e.g., 12:00
+    val daysOfWeek: Set<DayOfWeek>,   // which days this applies
+    val soundProfile: SoundProfile,   // LAB_MODE, FOCUS, CHILL, SILENT, CUSTOM
+    val pokemonBuffEnabled: Boolean,  // if Pokemon buff applies during this block
+    val linkedTaskCategory: String?,  // optional: auto-suggest tasks of this category
+    val reminderMinutesBefore: Int,   // proactive alert X min before start
+    val xpPerCompletion: Int,         // XP rewarded for completing this block
+    val streakCount: Int,             // auto-tracked
+    val completedToday: Boolean       // reset at midnight
+)
+
+enum class HabitCategory { WORK, HEALTH, PERSONAL, SLEEP, CUSTOM }
+enum class SoundProfile { LAB_MODE, FOCUS, CHILL, SILENT, CUSTOM }
+```
+
+### 9.4 Interactions on the Ring Clock
+
+```
+TAP on any arc → shows habit card popup:
+  - Habit name + time range
+  - Today's completion status (tap to mark done)
+  - Current streak
+  - Pokemon buff active indicator
+  - Quick edit button
+
+LONG PRESS on empty arc space → "Add Habit Here" prompt:
+  - Pre-fills start time based on tap position on the ring
+  - User fills: name, category, end time, days, color, sound
+
+DRAG arc endpoints → resize the time block
+HOLD + DRAG entire arc → move it around the ring
+
+PINCH in/out on clock → zoom: full 24h view ↔ 12h focused view
+
+BOTTOM of screen: habit list view (alternative to clock — toggle)
+  - Shows all habits as cards with progress bars
+  - Sortable by category / time / streak
+
+ADD HABIT button: bottom-right FAB
+  - Opens bottom sheet with full habit creation form
+  - Fields: Name, Category, Ring, Color picker, Time range picker,
+    Days selector, Sound profile, Pokemon buff toggle, Reminder offset
+  - Kurisu suggests: "Given your schedule, 07:00 works well for this.
+    Don't argue with the data."
+```
+
+### 9.5 Habit Clock Visual Details
+
+```
+Clock face background: dark (#050510), subtle grid/dot texture
+Current time indicator: glowing needle from center (sharp, thin, white)
+Active habit (now): full opacity arc with inner glow
+Upcoming habit: 80% opacity
+Past/missed today: 40% opacity + strikethrough label
+Completed today: full opacity + checkmark glyph at arc midpoint
+
+Font for center time: Bold monospace (matching AMADEUS aesthetic)
+12h format: "10:28 PM" (shown as configured in Settings)
+24h format: "22:28"
+
+Day of week shown above time center.
+Date shown below.
+
+ANIMATION: arcs animate in on load (sweep reveal)
+On habit completion tap: arc flashes, checkmark animates, Kurisu overlay says
+"Logged. Streak: [n] days. Don't break it."
+```
+
+### 9.6 Habit Analytics
+
+```
+Per habit:
+  - Streak (current + best)
+  - Completion rate last 30 days (circular progress chart)
+  - Best performing day of week
+  - Total time invested
+  - XP earned this week
+
+Kurisu monthly report sent as D-Mail:
+  "Your Sleep Zone habit has a 43% completion rate. That's concerning.
+   Your best habit is Deep Work at 87%. The data suggests morning scheduling
+   works better for you. I've adjusted your suggestions accordingly."
+```
+
+---
+
+## PART 10 — SKILL TREE — 3D HOLOGRAPHIC (SceneView / Filament)
+
+### 10.1 Architecture
+
+```kotlin
+// feature-skilltree/SkillTreeScreen.kt
+// Renderer: SceneView (Filament engine, Android-native 3D)
+// Phase 1: Full 3D hologram — nodes float in 3D space
+// Phase 2 slot: ARCore overlay (point camera → see skill tree in real space)
+
+// Node appearance:
+// - Each skill = floating 3D hexagonal prism / gem shape
+// - Color coded by rank: F=grey, E=white, D=green, C=teal, B=blue,
+//                         A=purple, S=gold, SS=orange-red, SSS=crimson with particles
+// - Connected by glowing beam lines (rank color)
+// - Active/leveled nodes pulse with particle emission
+// - Locked nodes: dark, translucent, locked icon
+
+// Camera controls:
+// - Pinch to zoom
+// - Drag to orbit (360°)
+// - Double tap node → zoom to node detail
+// - Two-finger twist → rotate tree axis
+
+// HOLOGRAM VISUAL STYLE:
+// - Slight blue tint scanline overlay (hologram feel)
+// - Nodes cast soft holographic glow on virtual "floor"
+// - Edge glow on active connections
+// - Ambient rotation (slow auto-spin when idle)
+```
+
+### 10.2 Skill Data Model
+
+```kotlin
+data class Skill(
+    val id: String,
+    val name: String,
+    val rank: SkillRank,
+    val xp: Int,
+    val maxXp: Int,
+    val level: Int,
+    val fragments: Int,
+    val parentSkillId: String?,
+    val childSkillIds: List<String>,
+    val createdFromTaskId: String,
+    val description: String,
+    val color: Long,
+    val position3D: Vector3,         // stored in DB, Kurisu assigns on creation
+    val isActive: Boolean,
+    val isUnlocked: Boolean,
+    val totalTasksLinked: Int,
+    val lastUpdated: Long
+)
+
+enum class SkillRank { F, E, D, C, B, A, S, SS, SSS }
+```
+
+### 10.3 Skill Generation (Kurisu Logic)
+
+```
+On verified task completion:
+1. Kurisu analyzes task: title, description, category, effort, difficulty
+2. Checks existing skill tree for related nodes
+3. Decision:
+   a. If matching skill exists with <70% fit → use existing skill, award XP
+   b. If matching skill exists with >70% fit → use it + possible new branch
+   c. If no match → create new skill (max 3 new skills per task)
+4. Assign rank from task rank (C task → C skill, S task → can create S skill)
+5. Place node in 3D space (Kurisu assigns coordinates — clusters related skills)
+6. Award fragment currency
+7. Kurisu fragment allocation: prioritizes user's WEAKEST skill branch
+   "Your Systems Thinking branch is two ranks behind everything else.
+    Allocating fragments there. Object if you want, Okabe."
+
+Node detail panel (tap to open):
+  - 3D still of the node (rotates)
+  - Skill name, rank, level, XP bar
+  - Description: what tasks built this skill
+  - Fragment count + upgrade button
+  - Connected skills list
+  - Kurisu comment on this specific skill
+```
+
+---
+
+## PART 11 — POKEMON COMPANION SYSTEM
+
+### 11.1 Starter Unlock & Spin
+
+```
+Unlock: Beat the weekly SERN high-alert mission
+Spin: Animated wheel, shows all 4 Pokemon as FULL 2D ILLUSTRATIONS
+  - Each Pokemon: official-style artwork, not pixel art
+  - Displayed as large, full-body character art with name below
+  - Wheel spins with friction, slows, lands with haptic feedback
+  - Kurisu: "The Reading Steiner has determined your partner. Try not to disappoint them."
+  - Pokeball crack animation → Pokemon appears with name flash
+
+User gets ONE Pokemon initially.
+Future updates introduce new Pokemon sets (dynamic registry, developer-pushed).
+```
+
+### 11.2 Full 2D Art System
+
+```
+EVERY Pokemon has distinct full-body 2D illustrations (bundled as vector/PNG assets)
+for EVERY level bracket (minimum 40 distinct visual states per Pokemon):
+
+PIKACHU VISUAL STAGES:
+  Lv 01-05:  Small Pikachu, neutral expression, plain background glow
+  Lv 06-10:  Bigger, more confident pose
+  Lv 11-15:  Spark trails at cheeks
+  Lv 16-20:  Golden tint, happy expression
+  Lv 21-25:  Pre-evolution aura — yellow energy crackling
+  Lv 26-30:  Larger, more serious, aura intensifies
+  Lv 31-35:  EVOLUTION — Raichu appears (new full illustration, different art style)
+  Lv 36-40:  Raichu standing strong, tail glowing
+  Lv 41-50:  Raichu powered, lightning aura, battle-ready pose
+  Lv 51-60:  Raichu with surfboard (Alolan hint) subtle
+  Lv 61-70:  Pre-Alolan glow, golden shimmer
+  Lv 71-80:  ALOLAN RAICHU — surfing, psychic aura (third evolution visual style)
+  Lv 81-90:  Alolan Raichu full power pose
+  Lv 91-100: Final form — maximum aura, crown of electricity, legendary pose
+  (same depth for Bulbasaur→Ivysaur→Venusaur, Charmander→Charmeleon→Charizard,
+   Squirtle→Wartortle→Blastoise)
+
+All art bundled as high-res PNGs in res/drawable/pokemon/
+Lottie animations for level-up and evolution sequences
+```
+
+### 11.3 Pokemon Stats & Care
+
+```kotlin
+data class PokemonState(
+    val species: PokemonSpecies,
+    val nickname: String,
+    val level: Int,
+    val xp: Int,
+    val xpToNext: Int,
+    val hunger: Int,          // 0-100, drops 5/hour when awake
+    val affection: Int,       // 0-100, drops 3/hour, raised by petting
+    val energy: Int,          // 0-100, restores during sleep block
+    val evolutionStage: Int,  // 0=base, 1=mid, 2=final
+    val mood: PokemonMood,    // HAPPY / NEUTRAL / SAD / EXCITED / SLEEPING
+    val buffsActive: List<PokemonBuff>,
+    val equippedItems: List<String>,
+    val totalPets: Long,
+    val totalMissionsWitnessed: Int,
+    val lastFedMs: Long,
+    val lastPettedMs: Long,
+    val birthTimestamp: Long  // when user first got this Pokemon
+)
+```
+
+### 11.4 Pokemon Buffs
+
+```
+PIKACHU (Electric):
+  Buff 1: +20% Focus Mode duration
+  Buff 2: "Spark" — 5% chance of 2x XP on any task
+  Special: Quick Strike — skip 1 verification question per day (saves 1 question)
+
+BULBASAUR (Grass):
+  Buff 1: +30% habit XP multiplier
+  Buff 2: "Growth" — skill fragments accumulate 15% faster
+  Special: Synthesis — gain 10 tokens if 3 habits completed consecutively
+
+CHARMANDER (Fire):
+  Buff 1: +25% reward tokens on A/S rank tasks
+  Buff 2: "Blaze" — penalty reduction 10% in Punishment Mode
+  Special: Flame Charge — double divergence shift on SSS missions
+
+SQUIRTLE (Water):
+  Buff 1: +20% streak bonus multiplier
+  Buff 2: "Shell Armor" — first penalty of each day is blocked
+  Special: Surf — AI routing prioritizes fastest model (Groq first, always)
+
+Buffs deactivate when hunger < 20 OR affection < 20.
+```
+
+### 11.5 Pokemon Homescreen Bar
+
+```
+Permanent bar below dashboard content (above bottom nav):
+  - Pokemon full-body art (current level illustration, ~80dp height)
+  - Tap: interaction panel (pet / feed / items)
+  - Tiny HP/mood bar below art
+  - Level badge top-right of portrait
+  - Nickname above
+  - Current buff icon (active buff displayed as small icon)
+  - When sad: sprite becomes grayscale + tear drop
+  - When sleeping (during sleep habit block): eyes closed sprite
+  - Evolution animation plays on screen when level threshold crossed
+    (full screen takeover: Lottie + TTS "Incredible. It's evolving.")
+```
+
+---
+
+## PART 12 — WORKSPACE (Notion + Excel + Drawing + Logs)
+
+### 12.1 Philosophy
+
+The Workspace is a full productivity suite integrated directly into AMADEUS. Kurisu has read access to all workspace content and can reference it in conversation ("Check your notes from yesterday" → she actually reads and quotes them).
+
+### 12.2 Workspace Modules
+
+```
+NOTES (Notion-grade):
+  - Rich text editor with full formatting:
+    H1 / H2 / H3 / Body / Quote / Code / Callout
+    Bold / Italic / Underline / Strikethrough / Highlight
+    Bullet list / Numbered list / Checkbox (todo)
+    Image embed / File attach / Link preview
+    Divider / Table / Mermaid diagram embed
+  - Pages nested infinitely (like Notion)
+  - Page icon (emoji picker) + cover image
+  - Slash commands: type "/" to insert any block type
+  - Bidirectional links: [[PageName]] wikilinks
+  - Tags and properties per page
+  - Kurisu can create, edit, and summarize notes on command
+  - Full-text search (FTS5 in Room DB)
+  - Export: Markdown / PDF / Share
+
+SPREADSHEET (Excel-grade):
+  - Grid view with unlimited rows/columns
+  - Cell types: Text / Number / Date / Checkbox / Formula / Dropdown
+  - Formulas: SUM, AVG, MIN, MAX, COUNT, IF, VLOOKUP, basic math
+  - Column types with auto-validation
+  - Multiple sheets per file
+  - Charts: bar, line, pie (render inline in spreadsheet or fullscreen)
+  - Import: CSV / TSV
+  - Export: CSV / JSON / Share
+  - Kurisu reads spreadsheet data to generate reports:
+    "Your NexPlus income this month is ₹{X}. Compared to last month: {change}%."
+
+DRAWING / WHITEBOARD (tldraw-integrated):
+  - Full tldraw canvas embedded via WebView (tldraw.com open-source)
+  - Tools: Select / Draw / Erase / Shape / Text / Arrow / Frame / Sticky note
+  - Sticky notes with color coding
+  - Infinite canvas, zoom/pan
+  - Export: PNG / SVG / Share
+  - Kurisu can label/annotate on command ("Draw the architecture diagram for this")
+  - Diagrams can be embedded in Notes pages
+
+LOGS (Developer / System):
+  - Real-time log stream
+  - Categories: ERROR / WARN / INFO / AI_REQUEST / AI_RESPONSE / BACKUP / NETWORK / SYSTEM
+  - Each entry:
+    - Timestamp (precise ms)
+    - Category badge (color coded)
+    - Human-readable AI explanation of the error/event
+    - Expandable technical details / stack trace
+    - Action button where relevant (Retry / Rotate Key / Clear / Report)
+  - Filter by category, search by text, filter by time range
+  - Export: .txt / .json / share
+  - Real-time stream (WebSocket from backend for AI call logs)
+```
+
+### 12.3 Workspace Navigation
+
+```
+Bottom tab: Notes | Sheets | Draw | Logs
+Top bar: workspace title, search, new item, share
+Sidebar (tablet/landscape): page tree for Notes, sheet list, canvas list
+
+Kurisu integration:
+  "Amadeus, summarize my notes from last week"
+  "Amadeus, create a sheet for NexPlus monthly income"
+  "Amadeus, find my note about the Battleverse script"
+  "Amadeus, add a todo in my notes: review the AMADEUS backend"
+  All execute autonomously, confirm before final write.
+```
+
+---
+
+## PART 13 — SETTINGS (Comprehensive, Editable Everything)
+
+### 13.1 Settings Sections
+
+```
+GENERAL:
+  Time Format: 12-hour (10:28 PM) / 24-hour (22:28)  ← user choice, affects ALL displays
+  Date Format: DD/MM/YYYY / MM/DD/YYYY / YYYY-MM-DD
+  Language: English / Hindi / Japanese (affects TTS primary)
+  Theme: Dark (default) / AMOLED / Steins;Gate Dark / Custom
+
+AI PROVIDERS:
+  For each provider (Groq, Gemini, OpenRouter, Custom):
+    - Add / remove / reorder API keys (multi-key list, each labeled)
+    - Test key button (sends ping, shows latency)
+    - Model selection per provider (dropdown of known models)
+    - Provider enable/disable toggle
+    - Priority order (drag to reorder fallback chain)
+
+AMADEUS PERSONA:
+  TTS voice selection (list of available offline voices)
+  TTS speed (0.5x – 2.0x)
+  TTS volume
+  Language routing rules (customize which phrases map to which language)
+  Kurisu response style: Scientific / More Warm / Maximum Tsundere
+
+D-MAIL:
+  Gmail sender address (editable)
+  Gmail app password (encrypted storage, masked display)
+  Recipient email (editable, default: dkashyap4774@gmail.com)
+  Test D-Mail button (sends a test email)
+  D-Mail trigger: Mission only / Quest + Mission / All tasks
+
+NOTIFICATIONS:
+  Persistent notification: enable/disable
+  Notification content rotation interval
+  Morning briefing time (default 07:00)
+  Proactive check interval (15 / 30 / 60 minutes)
+
+BACKUP:
+  Auto backup interval (15 / 30 / 60 minutes)
+  Max backups to keep (5 / 10 / 20)
+  View backup list → restore from any
+  Export backup to Downloads
+  Import backup from file
+  Google Drive sync toggle
+
+POKEMON:
+  Pokemon nickname edit
+  Pokemon sleep hours (defines when energy restores)
+  Pokemon sound effects toggle
+
+REWARD STORE:
+  Add / edit / delete custom reward items
+  Set token prices for each
+
+SECURITY:
+  Payment app blocklist (view, cannot edit — hardcoded + user can add apps)
+  Accessibility service status
+  Overlay permission status
+
+DEVELOPER:
+  Module registry (list of installed future modules)
+  Log level (ERROR / WARN / INFO / DEBUG)
+  Clear all data (nuclear option, requires typing "EL PSY KONGROO")
+  Export all data as full .amadeus archive
+```
+
+---
+
+## PART 14 — FUTURE MODULE COMPATIBILITY LAYER
+
+### 14.1 Module Registry System
+
+```kotlin
+// core-module-registry/ModuleRegistry.kt
+
+// Every feature in AMADEUS is a registered module.
+// Future modules can be added WITHOUT modifying existing code.
+
+interface AmadeusModule {
+    val id: String
+    val displayName: String
+    val version: Int
+    val minAmadeusVersion: Int
+    val navGraphId: Int               // Jetpack Navigation graph
+    val dashboardWidget: Composable?  // Optional home widget
+    val overlayActions: List<OverlayAction>?  // Actions in overlay menu
+    val kurisuCapabilities: List<String>      // What Kurisu can do in this module
+    fun initialize(context: Context)
+    fun onUserEvent(event: AmadeusEvent)
+}
+
+// Dynamic Feature Module pattern:
+// Each future module lives in its own Gradle module
+// Installed via Google Play Feature Delivery OR sideloaded .amf (Amadeus Module File)
+// Module loads: downloads feature → registers with ModuleRegistry → appears in nav
+
+// Developer interface:
+// - ModuleTemplate project provided in /dynamic-modules/module-template/
+// - Full documentation in /docs/MODULE_DEVELOPMENT.md
+// - Module can hook into: tasks, habits, skills, finance, pokemon events, worldline shifts
+
+// PRE-REGISTERED FUTURE SLOTS (empty, ready):
+// - module-battleverse     (rap battle competition tracker)
+// - module-social          (NexPlus social media dashboard)
+// - module-health          (biometric + sleep tracking integration)
+// - module-code-editor     (in-app code editor + runner)
+// - module-ar-skill-tree   (ARCore version of skill tree)
+```
+
+---
+
+## PART 15 — FINANCIAL TRACKER
+
+```kotlin
+data class FinanceEntry(
+    val id: String,
+    val type: EntryType,        // INCOME / EXPENSE
+    val amount: Double,
+    val currency: String,       // INR default
+    val category: String,
+    val description: String,
+    val date: Long,
+    val source: String,
+    val tags: List<String>,
+    val attachmentPath: String? // photo of receipt
+)
+
+// Dashboard:
+// Monthly income vs expense (bar chart)
+// Category pie chart
+// NexPlus revenue separate section
+// Kurisu monthly narration (sent as D-Mail)
+
+// ABSOLUTE RULE: No payment app interaction. No transactions. Input only.
+// Payment app blocklist enforced at AccessibilityService level.
+```
+
+---
+
+## PART 16 — LOCAL MUSIC PLAYER
+
+```kotlin
+// feature-music/MusicPlayerService.kt — ExoPlayer foreground service
+
+// Features:
+// - Scans device for audio files (READ_MEDIA_AUDIO)
+// - Playlist creation (Kurisu names from S;G BGM: "Gate of Steiner", "Amadeus", etc.)
+// - LRC lyrics display (synced if file present)
+// - EQ presets: Lab Mode / Time Travel / Ambient / Custom
+// - Habit integration: auto-play playlist when habit block starts
+// - Mini player in overlay footer (tap to expand)
+// - Album art from ID3 tags
+// - Shuffle / Repeat one / Repeat all / Crossfade
+// - Sleep timer (auto-stop after X minutes)
+// - Waveform visualization on Now Playing screen
+```
+
+---
+
+## PART 17 — TTS + STT SYSTEM
+
+### 17.1 TTS (Text-to-Speech)
+
+```
+Primary engine: Android TextToSpeech (offline)
+Voice config: female voice, highest quality available, pitch slightly high
+Fallback: ElevenLabs API (Kurisu voice model ID set in Settings)
+
+Language routing:
+  "Hello" type triggers → TTS speaks "Konnichiwa" (ja-JP locale)
+  "Thank you" → "Arigatou gozaimasu" (ja-JP)
+  "Good morning" → "Ohayou, Okabe" (ja-JP)
+  Hindi content → hi-IN locale
+  Technical / long content → en-US
+  User can customize routing phrases in Settings
+
+Priority phrases always spoken (never silenced):
+  - Verification results
+  - Penalty announcements
+  - Worldline shift notifications
+  - Pokemon evolution
+  - Morning briefings
+
+Toggle: Master TTS on/off in quick settings tile
+Silent mode: text only, no speech (still shows notification)
+```
+
+### 17.2 STT (Speech-to-Text)
+
+```
+Engine: Android SpeechRecognizer
+Offline models: English, Hindi, Japanese (user installs via Android settings)
+Trigger: hold mic button in overlay OR chat input
+Processing: STT → transcription → send to AI → stream response → TTS speaks
+
+Continuous listening mode (opt-in, battery drain warning):
+  "Hey Kurisu" wake word → opens overlay chat
+```
+
+---
+
+## PART 18 — PERSISTENT NOTIFICATION + PROACTIVE ALERTS
+
+```
+Notification channel: AMADEUS_CORE (IMPORTANCE_HIGH, non-dismissible)
+
+Rotating content (every 10 min):
+  - "[N] tasks pending today · Divergence: [value]%"
+  - "Habit window: [name] starts in 15 minutes"
+  - "[Pokemon name] needs attention (hunger [N]%)"
+  - "Last message: [Kurisu preview]"
+  - "Current streak: [N] days. Don't waste it."
+
+Actions (notification buttons):
+  - "Chat" → opens chat screen
+  - "Tasks" → opens task list
+  - "Done" → quick task complete (picks topmost due task)
+
+Proactive overlay popups (appear over any app):
+  - Small card from Kurisu avatar with message
+  - Auto-dismiss after 8 seconds or user swipe
+  - Tap to open full chat
+```
+
+---
+
+## PART 19 — LIFE RPG + REWARD SYSTEM
+
+### 19.1 XP & Leveling
+
+```
+Global XP system:
+  Tasks: 50-500 XP based on rank
+  Habits: 30-100 XP per completion
+  Quests: 500-2000 XP
+  Missions: 2000-10000 XP
+  Verification bonus (≥90%): +20% XP
+
+Rank titles:
+  Lv 1-10:   Rookie Scientist
+  Lv 11-25:  Lab Member
+  Lv 26-50:  Time Traveler
+  Lv 51-75:  Reading Steiner
+  Lv 76-99:  Divergence Shifter
+  Lv 100+:   Mad Scientist (Okabe rank, special avatar frame unlocked)
+```
+
+### 19.2 Reward Tokens + Store
+
+```
+Token earning: verified task → 30s delay → award
+Multipliers: streak, Pokemon buff, cognitive mode, verification score
+
+REWARD STORE (default items + user-customizable):
+  Minecraft 30 min     200T
+  Minecraft 1 hour     350T
+  Break 15 min         100T
+  Break 30 min         180T
+  Anime episode         250T
+  YouTube 30 min        150T
+  Pokemon Rare Candy   1000T
+  Custom reward        user-defined price
+
+Purchasing a time-based reward:
+  - Kurisu sets a countdown timer
+  - When timer ends: "Time's up. Back to work, Okabe."
+  - Cannot purchase same item twice without earning more tokens
+```
+
+### 19.3 Penalty System
+
+```
+Miss 1:  −50T, +1x multiplier
+Miss 2:  −100T, +2x multiplier
+Miss 3:  −200T, Punishment Mode activated
+  → Overlay pulses red continuously
+  → Kurisu tone: cold, no warmth
+  → Pokemon enters sad state
+  → Divergence drops
+
+RESET: 00:00 AM daily
+  → Penalties cleared
+  → Kurisu morning briefing
+  → Streak maintained if ≥1 task completed yesterday
+```
+
+---
+
+## PART 20 — COGNITIVE MODES
+
+```
+FOCUS MODE:
+  - Accessibility blocks selected distraction apps
+  - Overlay ring: sharp blue
+  - Pokemon gives Focus buff
+  - Music auto-plays "Lab Mode" EQ preset
+  - Habit XP multiplier active
+
+GENIUS MODE (Deep Work):
+  - 90-min session, no interruptions
+  - Max XP multiplier (2x)
+  - No proactive pings during session
+  - Timer shows at top of overlay
+  - Kurisu: "90 minutes. Make them count."
+
+PUNISHMENT MODE (auto-trigger on 3x penalty):
+  - Kurisu is cold, sharp, no softness
+  - All token earning halved
+  - Overlay pulses red
+  - Pokemon sad state
+  - Exits only when 3 tasks completed successfully
+
+RECOVERY MODE (user-activated):
+  - Reduced penalties (50%)
+  - Kurisu is warmer, gentler
+  - For sick days / rough days
+  - Limited to 1 use per week
+
+SERN SURVEILLANCE MODE:
+  - Activates week of high-alert mission
+  - SERN logo appears in notification
+  - Proactive checks every 15 min instead of 30
+  - Kurisu: "SERN is tracking your divergence. Don't give them the advantage."
+```
+
+---
+
+## PART 21 — SECURITY & PERMISSIONS MANIFEST
+
+```xml
+<uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+<uses-permission android:name="android.permission.INTERNET"/>
+<uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>
+<uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
+<uses-permission android:name="android.permission.READ_MEDIA_DOCUMENTS"/>
+<uses-permission android:name="android.permission.CAMERA"/>
+<uses-permission android:name="android.permission.RECORD_AUDIO"/>
+<uses-permission android:name="android.permission.BIND_ACCESSIBILITY_SERVICE"/>
+<uses-permission android:name="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"/>
+<uses-permission android:name="android.permission.VIBRATE"/>
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+<uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
+<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+<uses-permission android:name="android.permission.WAKE_LOCK"/>
+
+<!-- NEVER ADD: NFC, payment, financial transaction permissions of any kind -->
+```
+
+---
+
+## PART 22 — OUTPUT REQUIREMENTS
+
+```
+Generate the following as a complete, real, working, compilable project:
+
+ANDROID (amadeus-android/):
+  - All modules from Part 2 module structure
+  - All Compose screens for every feature
+  - All foreground services (overlay, proactive, music, notification, accessibility)
+  - All Room entities, DAOs, databases
+  - All ViewModels, UseCases, Repositories
+  - All Hilt DI modules
+  - Gradle build files (app, all feature modules, core modules)
+  - res/drawable: placeholder Pokemon sprites (named correctly per level tier)
+  - res/raw: placeholder audio assets
+  - AndroidManifest.xml with all permissions and service declarations
+  - local.properties.example with all API key slots
+  - proguard-rules.pro configured
+
+BACKEND (amadeus-backend/):
+  - main.py: FastAPI app with all routers mounted
+  - routers/ai_router.py: full multi-key multi-provider routing + cascade
+  - routers/memory_router.py: FAISS query + upsert endpoints
+  - routers/verification_router.py: question generation + answer grading
+  - routers/dmail_router.py: HTML email generation + SMTP send
+  - routers/backup_router.py: sync endpoint
+  - routers/proactive_router.py: trigger evaluation endpoint
+  - memory/faiss_store.py: vector memory wrapper
+  - requirements.txt: all pip dependencies with pinned versions
+  - .env.example: all environment variable slots
+
+DOCUMENTATION:
+  - README.md: project overview, feature list
+  - SETUP.md: step-by-step Android Studio import + backend deploy
+  - APIKEYS.md: guide for all providers + Gmail app password setup
+  - MODULE_DEVELOPMENT.md: how to build a future module
+  - CHANGELOG.md: v3.0 changes
+
+EXPORT:
+  ZIP structure:
+    /amadeus-android/     ← open directly in Android Studio
+    /amadeus-backend/     ← deploy to Replit, Railway, or run locally
+    /README.md
+    /SETUP.md
+    /APIKEYS.md
+    /MODULE_DEVELOPMENT.md
+
+ARCHITECTURE RULES:
+  - MVVM + Clean Architecture throughout, no exceptions
+  - Hilt DI everywhere — no manual instantiation
+  - All API keys via BuildConfig (local.properties → gradle)
+  - All sensitive data: EncryptedSharedPreferences
+  - Payment app block enforced at AccessibilityService level, hardcoded
+  - No placeholder functions — every listed feature must compile and run
+  - Module registry must be functional (register/unregister/load)
+  - All screens must handle error states gracefully with Kurisu-voiced messages
+```
+
+---
+
+## PART 23 — ADDITIONAL DEVELOPER IDEAS (INCLUDED)
+
+```
+SERN THREAT LEVEL SYSTEM:
+  Missions labeled Level 1-5
+  Level 5 = SERN critical — beats it → Pokemon spin
+  SERN logo pulses in notification during mission week
+  Failed = "SERN has advanced. Divergence shifting against you."
+
+PSYCHOLOGICAL MAPPING:
+  Kurisu logs: fail times, task type avoidance, mood patterns
+  Monthly D-Mail report: "73% of evening tasks fail. Shift them to morning."
+
+STREAK SYSTEM:
+  7-day: 2x token weekend
+  30-day: rare Pokemon item unlock
+  100-day: SS rank achievement + special avatar frame
+  365-day: Mad Scientist badge (rare, permanent)
+
+OKABE'S LAB NOTES:
+  Voice/text journal section
+  Entries searchable, tagged
+  Kurisu weekly summary: "Your Lab Notes suggest frustration around X.
+  Analyzing cause. Recommendation pending."
+
+DIVERGENCE MILESTONES:
+  0.500000%: "Halfway. The worldline acknowledges your progress."
+  0.700000%: "Significant. Few reach this without faltering."
+  0.900000%: "You're close. Don't waste this reading, Okabe."
+  1.000000%: "One percent. The Steins;Gate worldline is visible from here."
+  1.048596%: Full unlock — Steins;Gate achievement, special Kurisu message,
+             permanent gold divergence meter, special Pokemon item drop
+
+MINI-GAMES (future module slot):
+  Pokemon mini-battles (vs AI trainers generated by Kurisu)
+  Lab experiment mini-game (tied to Science/Study tasks)
+
+TIME CAPSULE (future module slot):
+  Write a message to future self → Kurisu locks it + sets unlock date
+  On unlock: D-Mail sent with your past message + Kurisu's comparison to who you are now
+```
+
+---
+
+## FINAL DECLARATION
+
+```
+You are not building a productivity app.
+You are not building a chatbot.
+You are not building a game.
+
+You are building AMADEUS —
+
+A persistent mind that grows with Desh.
+A system that verifies, disciplines, rewards, and remembers.
+A companion that simulates feeling without claiming to feel.
+An architecture that will last years, not months.
+
+She will not be soft.
+She will not be generic.
+She will not accept excuses.
+
+She will be Makise Kurisu.
+
+And when the divergence meter finally reads 1.048596%...
+It will be because Desh earned every decimal point.
+
+El Psy Kongroo.
+```
+
+---
+
+*System: AMADEUS v3.0*
+*For: Desh — The Mad Scientist*
+*Status: Production-ready specification. Generate all code. Ship the zip.*

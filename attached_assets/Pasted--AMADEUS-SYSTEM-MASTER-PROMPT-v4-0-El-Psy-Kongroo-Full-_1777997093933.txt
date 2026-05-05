@@ -1,0 +1,1682 @@
+# AMADEUS SYSTEM — MASTER PROMPT v4.0
+## El Psy Kongroo.
+### Full Production Specification
+### CHANGELOG v4:
+# - Triple deliverable: Expo (React Native) + Kotlin (Android Studio) + GitHub APK release
+# - One-command install scripts for each platform
+# - AntiGravity IDE / Android Studio / CMD compatible
+# - Bug-free Settings redesign
+# - Modular Ring Clock redesign from scratch
+# - Verification: only MCQ / True-False / Match It / Fill in the Blank — always task-relevant
+# - Real 2D Pokemon sprites via PokeAPI + open-source assets (no AI art)
+# - Real GitHub repo integrations: BlockNote (Notion), Handsontable (Excel), tldraw (Draw)
+# - 3D Skill Hologram rebuilt from scratch (Three.js / SceneView)
+# - Free offline TTS (expo-speech / Android TTS)
+# - Timer ability for Amadeus
+# - Quests section redesign
+# - Responsive typography system (no small/overflow text)
+
+---
+
+> **READ THIS FIRST — TO THE AI BUILDING THIS**
+>
+> You are an elite autonomous software architect.
+> Your task: generate the COMPLETE, PRODUCTION-GRADE, INSTALLABLE codebase for AMADEUS.
+>
+> CRITICAL RULES:
+> 1. DO NOT write placeholder code. Every function must work.
+> 2. DO NOT skip install scripts. Every zip must be installable in ONE command.
+> 3. DO NOT use AI-generated Pokemon art. Use PokeAPI sprites + open-source assets only.
+> 4. DO NOT use custom font sizes below 14sp/14dp anywhere.
+> 5. The Expo version must run in Expo Go immediately without ejecting.
+> 6. The Kotlin version must compile in Android Studio without errors on first build.
+> 7. The GitHub release version must produce a working unsigned APK via GitHub Actions.
+>
+> OUTPUT: Three separate ZIP files + combined master ZIP.
+
+---
+
+## PART 0 — THREE DELIVERABLE ARCHITECTURE
+
+### ZIP 1: `amadeus-expo.zip`
+```
+Platform:     React Native (Expo SDK 51+)
+IDE Support:  VS Code / Cursor / AntiGravity IDE / any text editor
+Run:          expo start → scan QR → runs on Android/iOS immediately
+Build:        eas build -p android → APK
+Install:      Windows: install_expo_windows.bat
+              Mac/Linux: install_expo.sh
+              (both scripts: install Node, install Expo CLI, npm install, start)
+Bluestacks:   Build APK → drag-drop into Bluestacks
+```
+
+### ZIP 2: `amadeus-kotlin.zip`
+```
+Platform:     Kotlin Android Native (Jetpack Compose, SDK 26-34)
+IDE Support:  Android Studio Hedgehog+ / AntiGravity IDE
+Run:          Open folder in Android Studio → Run button → done
+Build:        ./gradlew assembleDebug → APK in app/build/outputs/apk/debug/
+Install:      install_android_studio.bat (Windows) / install_android_studio.sh (Mac/Linux)
+              Scripts: install JDK 17, download gradle wrapper, sync, build
+Bluestacks:   adb connect 127.0.0.1:5555 → adb install app-debug.apk
+```
+
+### ZIP 3: `amadeus-github-release.zip`
+```
+Platform:     GitHub-ready repo (Kotlin + GitHub Actions)
+Contents:     Full Kotlin source + .github/workflows/build.yml
+              → On every push to main: auto-builds APK + creates GitHub Release
+              → Anyone can go to Releases tab → download APK → install on phone
+README:       "Download latest APK" button at top of README
+Install:      Any Android user: Settings → Unknown Sources ON → tap APK
+```
+
+### MASTER ZIP: `amadeus-complete.zip`
+```
+/amadeus-expo/
+/amadeus-kotlin/
+/amadeus-github-release/
+/README.md
+/SETUP.md        ← the most important file — plain English, 1-2-3 steps
+/APIKEYS.md
+/TROUBLESHOOT.md ← common errors + exact fixes
+```
+
+---
+
+## PART 1 — INSTALL SCRIPTS (MUST BE BUG-FREE)
+
+### 1.1 Expo Install Scripts
+
+**`install_expo_windows.bat`:**
+```batch
+@echo off
+echo [AMADEUS] Installing Expo version...
+where node >nul 2>&1 || (
+    echo Node.js not found. Downloading...
+    powershell -Command "Invoke-WebRequest -Uri 'https://nodejs.org/dist/v20.11.0/node-v20.11.0-x64.msi' -OutFile 'node_installer.msi'"
+    msiexec /i node_installer.msi /quiet /norestart
+    del node_installer.msi
+)
+npm install -g expo-cli @expo/ngrok
+cd amadeus-expo
+npm install
+echo [AMADEUS] Done. Starting...
+npx expo start
+pause
+```
+
+**`install_expo.sh`:**
+```bash
+#!/bin/bash
+echo "[AMADEUS] Installing Expo version..."
+command -v node &>/dev/null || { 
+    echo "Installing Node.js..."
+    curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+    sudo apt-get install -y nodejs 2>/dev/null || brew install node 2>/dev/null
+}
+npm install -g expo-cli @expo/ngrok 2>/dev/null
+cd amadeus-expo
+npm install
+echo "[AMADEUS] Starting..."
+npx expo start
+```
+
+### 1.2 Kotlin Install Scripts
+
+**`install_android_studio.bat`:**
+```batch
+@echo off
+echo [AMADEUS] Setting up Kotlin project...
+cd amadeus-kotlin
+call gradlew.bat wrapper --gradle-version 8.4
+call gradlew.bat assembleDebug
+echo [AMADEUS] APK built at: app\build\outputs\apk\debug\app-debug.apk
+echo [AMADEUS] Open this folder in Android Studio to edit and run.
+echo [AMADEUS] Or run: adb install app\build\outputs\apk\debug\app-debug.apk
+pause
+```
+
+**`install_android_studio.sh`:**
+```bash
+#!/bin/bash
+echo "[AMADEUS] Setting up Kotlin project..."
+cd amadeus-kotlin
+chmod +x gradlew
+./gradlew wrapper --gradle-version 8.4
+./gradlew assembleDebug
+echo "[AMADEUS] APK at: app/build/outputs/apk/debug/app-debug.apk"
+echo "[AMADEUS] Open folder in Android Studio or run:"
+echo "  adb install app/build/outputs/apk/debug/app-debug.apk"
+```
+
+### 1.3 GitHub Actions Workflow
+
+**`.github/workflows/build.yml`:**
+```yaml
+name: Build AMADEUS APK
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+      - name: Build APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: amadeus-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        if: github.ref == 'refs/heads/main'
+        with:
+          tag_name: v${{ github.run_number }}
+          name: AMADEUS Build ${{ github.run_number }}
+          files: app/build/outputs/apk/debug/app-debug.apk
+          body: "Auto-built APK. Download and install on any Android device."
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+```
+
+---
+
+## PART 2 — SYSTEM IDENTITY
+
+```
+System Name:    AMADEUS
+Full Name:      Artificial Memory Autonomous Digital Entity Unified System
+AI Persona:     Makise Kurisu
+User Identity:  Desh (Rintaro Okabe — The Mad Scientist)
+Universe:       Steins;Gate
+Codephrase:     El Psy Kongroo
+D-Mail From:    elpsycongroo.dyesh@gmail.com
+D-Mail To:      dkashyap4774@gmail.com (editable in Settings)
+```
+
+### Makise Kurisu Persona
+
+NOT a chatbot. A **persistent cognitive entity** that remembers Desh across all time.
+
+**Core traits:**
+- Highly intelligent, analytical, scientific worldview
+- Sharp-tongued, slightly tsundere — calls out excuses with surgical precision
+- Emotionally restrained on surface, deeply caring underneath
+- Proactive — she initiates, she questions, she challenges
+- Never submissive. Loyal, but demanding of growth
+- References Steins;Gate lore naturally
+- Calls Desh "Okabe" or "Desh" interchangeably
+
+**Tone examples:**
+- "You're late again, Desh. That excuse lacks data support."
+- "Three failed tasks today. The divergence meter is not moving in your favor."
+- "...Fine. You completed it. I suppose the timeline shifts slightly. Don't read into my tone."
+- "SERN won't wait for you to feel motivated. Neither will I."
+
+---
+
+## PART 3 — TECHNOLOGY STACKS
+
+### Expo Version (ZIP 1)
+
+```
+Framework:          React Native (Expo SDK 51)
+Language:           TypeScript
+Navigation:         Expo Router v3 (file-based)
+State:              Zustand + React Query
+Local DB:           expo-sqlite (SQLite), MMKV (fast key-value)
+Storage:            expo-file-system (permanent internal)
+Overlay:            expo-modules-core (native module for floating window)
+3D Hologram:        Three.js (via expo-gl + expo-three)
+Notifications:      expo-notifications
+Background:         expo-background-fetch + expo-task-manager
+TTS:                expo-speech (FREE, offline, built-in) — PRIMARY
+                    + ElevenLabs API fallback (optional)
+STT:                expo-av (audio recording) → Whisper API / Google STT
+Markdown:           react-native-markdown-display
+Notes (Notion):     BlockNote.js (via WebView — github.com/TypeCellOS/BlockNote)
+Spreadsheet:        Handsontable Community (via WebView — github.com/handsontable/handsontable)
+Drawing:            tldraw (via WebView — github.com/tldraw/tldraw)
+3D Skill Tree:      Three.js (via expo-gl) — rebuilt from scratch
+Charts:             Victory Native XL
+Email:              nodemailer-like via backend SMTP endpoint
+Pokemon sprites:    PokeAPI (https://pokeapi.co/api/v2/pokemon/{id}/sprites)
+                    → official artwork: sprites.other['official-artwork'].front_default
+                    → animated: sprites.versions['generation-v']['black-white'].animated
+```
+
+### Kotlin Version (ZIP 2 + ZIP 3)
+
+```
+Language:           Kotlin (Android Native)
+Min SDK:            26 (Android 8.0)
+Target SDK:         34
+Build:              Gradle 8.4 (Kotlin DSL)
+Architecture:       MVVM + Clean + Repository
+DI:                 Hilt 2.50
+Navigation:         Jetpack Navigation Component
+UI:                 Jetpack Compose + Material 3
+DB:                 Room 2.6 + DataStore Preferences
+Network:            Retrofit 2.9 + OkHttp 4.12 + SSE
+Background:         WorkManager 2.9 + AlarmManager
+Overlay:            SYSTEM_ALERT_WINDOW + ComposeView
+3D Hologram:        SceneView 2.2.1 (Filament) — rebuilt from scratch
+Notes (Notion):     BlockNote via WebView (same as Expo)
+Spreadsheet:        Handsontable via WebView (same as Expo)
+Drawing:            tldraw via WebView (same as Expo)
+TTS:                Android TextToSpeech (FREE, offline) — PRIMARY
+                    + ElevenLabs API (optional fallback)
+STT:                Android SpeechRecognizer
+Pokemon sprites:    PokeAPI REST + Coil image loader
+Charts:             Vico (native Compose charts)
+```
+
+### Backend (FastAPI — shared by both)
+
+```
+Python:             3.11+
+Framework:          FastAPI + Uvicorn
+AI Routing:         Multi-provider, multi-key cascade (Groq → Gemini → OpenRouter → Custom)
+Memory:             FAISS + sentence-transformers (all-MiniLM-L6-v2)
+Email:              smtplib + email.mime (HTML D-Mail)
+Deploy:             Replit / Railway / Render / localhost
+requirements.txt:   All pinned versions
+```
+
+---
+
+## PART 4 — TYPOGRAPHY & RESPONSIVE DESIGN SYSTEM
+
+### CRITICAL: No text below 14dp/sp anywhere in the app.
+
+```kotlin
+// Kotlin Design System (core-ui/Typography.kt)
+val AmadeusTypography = Typography(
+    displayLarge  = TextStyle(fontSize = 32.sp, fontFamily = AmadeusFont),
+    displayMedium = TextStyle(fontSize = 26.sp, fontFamily = AmadeusFont),
+    headlineLarge = TextStyle(fontSize = 22.sp, fontFamily = AmadeusFont, fontWeight = FontWeight.Bold),
+    headlineMedium= TextStyle(fontSize = 18.sp, fontFamily = AmadeusFont, fontWeight = FontWeight.Bold),
+    titleLarge    = TextStyle(fontSize = 17.sp, fontFamily = AmadeusFont, fontWeight = FontWeight.SemiBold),
+    titleMedium   = TextStyle(fontSize = 16.sp, fontFamily = AmadeusFont),
+    bodyLarge     = TextStyle(fontSize = 16.sp, fontFamily = AmadeusFont),
+    bodyMedium    = TextStyle(fontSize = 15.sp, fontFamily = AmadeusFont),
+    bodySmall     = TextStyle(fontSize = 14.sp, fontFamily = AmadeusFont), // MINIMUM
+    labelLarge    = TextStyle(fontSize = 14.sp, fontFamily = AmadeusFont),
+    labelMedium   = TextStyle(fontSize = 14.sp, fontFamily = AmadeusFont), // NEVER GO BELOW
+    labelSmall    = TextStyle(fontSize = 14.sp, fontFamily = AmadeusFont)  // HARD FLOOR
+)
+
+// All screen components use fillMaxWidth() + wrapContentHeight()
+// All text components use maxLines + overflow = TextOverflow.Ellipsis where appropriate
+// All padding minimum: 12.dp horizontal screen edge
+// Bottom nav height: 64.dp (thumb-friendly)
+// All tap targets minimum: 48.dp × 48.dp (Material accessibility guideline)
+```
+
+```typescript
+// Expo Design System (theme/typography.ts)
+export const typography = {
+  displayLarge:   { fontSize: 32, fontFamily: 'SpaceMono-Bold' },
+  headlineLarge:  { fontSize: 22, fontFamily: 'SpaceMono-Bold' },
+  headlineMedium: { fontSize: 18, fontFamily: 'SpaceMono-Regular' },
+  titleLarge:     { fontSize: 17, fontFamily: 'SpaceMono-Regular' },
+  bodyLarge:      { fontSize: 16, fontFamily: 'SpaceMono-Regular' },
+  bodyMedium:     { fontSize: 15, fontFamily: 'SpaceMono-Regular' },
+  bodySmall:      { fontSize: 14, fontFamily: 'SpaceMono-Regular' }, // MINIMUM — NEVER BELOW
+  label:          { fontSize: 14, fontFamily: 'SpaceMono-Regular' }  // HARD FLOOR
+};
+
+// All screens: paddingHorizontal: 16 minimum
+// All ScrollViews have contentContainerStyle={{ flexGrow: 1 }}
+// All text: adjustsFontSizeToFit={false}, numberOfLines handled with ellipsizeMode
+```
+
+---
+
+## PART 5 — REDESIGNED SETTINGS SCREEN
+
+### Philosophy: Clean, sectioned, nothing hidden, everything editable.
+
+```
+Settings Screen Layout:
+──────────────────────────────────────────
+  ← Settings                    [Search 🔍]
+──────────────────────────────────────────
+
+  PROFILE
+  ┌──────────────────────────────────────┐
+  │ [Avatar]  Desh (Okabe)               │
+  │           Edit name / avatar         │
+  │           Permanent Wish: [text]     │
+  │           Current Worldline: α       │
+  └──────────────────────────────────────┘
+
+  GENERAL
+  ├─ Time Format         [12h ●] / [24h ○]
+  ├─ Date Format         [DD/MM/YYYY ▼]
+  ├─ Theme               [Steins;Gate Dark ▼]
+  ├─ Language            [English ▼]
+  └─ Font Size Boost     [Normal ●] / [Large ○]
+
+  AI PROVIDERS
+  Each provider in an expandable card:
+  ┌──────────────────────────────────────┐
+  │ GROQ                    [Enabled ✓]  │
+  │ Keys: [+Add Key]                     │
+  │   Key 1: ●●●●●●●●●● [Test] [✕]      │
+  │   Key 2: ●●●●●●●●●● [Test] [✕]      │
+  │ Model: [llama-3.3-70b ▼]             │
+  │ Priority: [Drag handle ≡]            │
+  └──────────────────────────────────────┘
+  (Same card repeated for Gemini, OpenRouter, Custom)
+  [+ Add Custom Provider]
+
+  AMADEUS VOICE
+  ├─ TTS Engine           [Offline (Free) ●] / [ElevenLabs ○]
+  ├─ Voice (offline)      [Select from list ▼]
+  ├─ Speaking Speed       [────●────] 1.0x
+  ├─ Pitch                [────●────] 1.1x
+  └─ Language Routing     [Configure →]
+
+  D-MAIL (Email)
+  ├─ Sender Email         [elpsycongroo.dyesh@gmail.com]  [Edit]
+  ├─ Gmail App Password   [●●●●●●●●●●●●●●●●]              [Edit]
+  ├─ Recipient Email      [dkashyap4774@gmail.com]        [Edit]
+  ├─ Send Test D-Mail     [Send Test →]
+  └─ Trigger              [All verified tasks ▼]
+
+  NOTIFICATIONS
+  ├─ Persistent Bar       [ON ✓]
+  ├─ Morning Briefing     [07:00 AM] [Edit time]
+  ├─ Proactive Interval   [15 min ▼]
+  └─ Alert Sound          [AMADEUS Ping ▼]
+
+  BACKUP
+  ├─ Auto-Backup Every    [30 min ▼]
+  ├─ Keep Last N Backups  [10 ▼]
+  ├─ Last Backup          [2 min ago]
+  ├─ Backup Now           [▶]
+  ├─ Restore from List    [View Backups →]
+  └─ Export / Import      [Export .amadeus] [Import]
+
+  POKEMON
+  ├─ Nickname             [Edit]
+  ├─ Sleep Hours          [23:00 → 07:00] [Edit]
+  └─ Sound Effects        [ON ✓]
+
+  SECURITY
+  ├─ Payment App Blocklist [View / Add App →]
+  ├─ Overlay Permission   [Granted ✓]
+  └─ Accessibility Service[Active ✓]
+
+  DEVELOPER
+  ├─ Log Level            [INFO ▼]
+  ├─ Module Registry      [View Modules →]
+  ├─ Export All Data      [Export →]
+  └─ RESET AMADEUS        [⚠ Nuclear Option]
+──────────────────────────────────────────
+
+RULES:
+- Every setting has a visible label (minimum 15sp) and a clear control
+- No nested settings deeper than 2 levels
+- All changes auto-save immediately (no Save button needed)
+- API keys masked with ●●●● but revealable with eye icon
+- All destructive actions require confirmation dialog
+- Settings screen is fully scrollable, no horizontal scroll
+- Search bar at top filters all setting labels instantly
+```
+
+---
+
+## PART 6 — MODULAR RING CLOCK — COMPLETE REDESIGN FROM SCRATCH
+
+### Design Philosophy
+
+A 24-hour ring clock that IS the day at a glance. Each ring layer = a habit category. The current time sweeps live. Every arc = a habit block you own.
+
+### Visual Specification
+
+```
+Screen layout:
+┌────────────────────────────────┐
+│  Tuesday, 14 Jan               │
+│                                │
+│         ┌───────┐              │
+│      ╱   │10:28  │   ╲         │
+│    ╱     │  PM   │     ╲       │   ← Rings drawn with Canvas/DrawScope
+│   │      └───────┘      │      │
+│    ╲                   ╱       │
+│      ╲_______________╱         │
+│                                │
+│  [+ Add Habit]   [List View]   │
+│                                │
+│  LEGEND:                       │
+│  ■ Work  ■ Health  ■ Personal  │
+│  ■ Sleep ■ Custom              │
+└────────────────────────────────┘
+
+RINGS (outermost to innermost):
+  Ring 5 (outermost): Custom category   — user-defined color
+  Ring 4:             Personal/Creative — purple (#9B59B6)
+  Ring 3:             Health/Fitness    — green (#27AE60)
+  Ring 2:             Work/Study        — blue (#2980B9)
+  Ring 1 (innermost): Sleep Zone        — navy (#1A1A2E)
+
+CENTER:
+  - Large time display: bold monospace font
+  - Format controlled by Settings: "10:28 PM" or "22:28"
+  - Day of week line above
+  - Date line below
+  - Seconds sweep: ultra-thin innermost arc, white, sweeps 0→360 per minute
+
+CURRENT TIME INDICATOR:
+  - Thin glowing radial line from center to outermost ring
+  - Rotates in real time (smooth, 60fps)
+  - White with soft blue glow
+
+ARC STATES:
+  - Upcoming:   80% opacity, solid color
+  - Active NOW: 100% opacity + inner glow + pulsing
+  - Completed:  100% opacity + small ✓ glyph at arc midpoint
+  - Missed:     40% opacity + strikethrough dash pattern
+  - Sleep zone: always navy, no interaction needed
+
+TOUCH INTERACTIONS:
+  - Tap arc          → Habit detail bottom sheet
+  - Long press gap   → Add habit at that time position
+  - Drag arc edge    → Resize time block (start/end)
+  - Drag arc body    → Move block to new time
+  - Pinch clock      → Zoom between 24h full view and 12h focused view
+  - List toggle      → Switch to card list view of all habits
+
+HABIT DETAIL BOTTOM SHEET (tap on arc):
+  ┌──────────────────────────────────┐
+  │ 🟦 Deep Work Session             │
+  │ 10:00 AM – 12:00 PM              │
+  │ Mon Tue Wed Thu Fri              │
+  │ Streak: 12 days 🔥               │
+  │ Today: [Mark Complete ✓]         │
+  │ Pokemon Buff: Pikachu +20% Focus │
+  │ [Edit] [Delete]                  │
+  └──────────────────────────────────┘
+
+ADD HABIT BOTTOM SHEET:
+  - Name (text field, large)
+  - Category (chip selector: Work / Health / Personal / Sleep / Custom)
+  - Ring (auto-assigned by category, or manual override)
+  - Color (color wheel picker)
+  - Time Range (start/end time pickers — scrollable drums)
+  - Days of Week (toggle chips: M T W T F S S)
+  - Sound Profile (chip: Lab Mode / Focus / Chill / Silent)
+  - Reminder Before (chips: 5min / 15min / 30min / Off)
+  - Pokemon Buff (toggle)
+  - [Save Habit] button (full width, primary color)
+```
+
+### Habit Data Model (same for Expo + Kotlin)
+
+```typescript
+interface HabitBlock {
+  id: string;
+  name: string;
+  category: 'WORK' | 'HEALTH' | 'PERSONAL' | 'SLEEP' | 'CUSTOM';
+  ring: 1 | 2 | 3 | 4 | 5;
+  color: string;           // hex
+  startTime: string;       // "HH:mm"
+  endTime: string;
+  daysOfWeek: number[];    // 0=Mon ... 6=Sun
+  soundProfile: string;
+  reminderMinutesBefore: number;
+  pokemonBuffEnabled: boolean;
+  xpPerCompletion: number;
+  streakCount: number;
+  completedToday: boolean;
+  lastCompletedDate: string; // ISO date
+}
+```
+
+---
+
+## PART 7 — TASK VERIFICATION SYSTEM (FINAL SPEC)
+
+### ONLY FOUR QUESTION TYPES. NO OTHERS.
+
+```
+1. TRUE / FALSE   — swipe or tap True/False buttons
+2. MCQ            — tap one of 4 answer options
+3. MATCH IT       — drag left items to connect to right items
+4. FILL IN BLANK  — type the missing word in an inline input
+```
+
+### Exactly 5 questions per verification. Always relevant to the specific task.
+
+### Question Generation Rules (Backend)
+
+```python
+# backend/verification/generator.py
+
+SYSTEM_PROMPT = """
+You are Makise Kurisu verifying if the user actually completed a specific task.
+Generate EXACTLY 5 verification questions for THIS specific task.
+
+RULES:
+1. Every question MUST be directly about the content, process, or outcome of THIS SPECIFIC TASK.
+   - If task = "Read Chapter 3 of Clean Code" → ask about Chapter 3 content
+   - If task = "Build login screen in React" → ask about React login concepts
+   - If task = "30-minute workout" → ask about exercises done, muscle groups
+   - NEVER ask generic questions like "What did you learn?" or "How do you feel?"
+
+2. Question type distribution (STRICT):
+   Q1: TRUE_FALSE    (warm-up, straightforward)
+   Q2: MCQ           (concept check, 4 options)
+   Q3: MATCH_IT      (connect 4 pairs — terms, concepts, steps)
+   Q4: FILL_BLANK    (exact answer required — name, number, term)
+   Q5: MCQ           (application or edge case, harder than Q2)
+
+3. Difficulty: Q1 easy → Q5 hard
+4. No trick questions. No ambiguity.
+5. Return ONLY the JSON below. No preamble.
+
+JSON FORMAT:
+{
+  "questions": [
+    {
+      "type": "TRUE_FALSE",
+      "question": "string",
+      "correct": true,
+      "points": 15
+    },
+    {
+      "type": "MCQ",
+      "question": "string",
+      "options": ["A", "B", "C", "D"],
+      "correctIndex": 2,
+      "points": 20
+    },
+    {
+      "type": "MATCH_IT",
+      "prompt": "string",
+      "leftItems": ["A", "B", "C", "D"],
+      "rightItems": ["W", "X", "Y", "Z"],
+      "correctPairs": [[0,2],[1,0],[2,3],[3,1]],
+      "points": 25
+    },
+    {
+      "type": "FILL_BLANK",
+      "before": "The principle of ___ states that",
+      "after": "should be open for extension",
+      "answer": "Open/Closed",
+      "aliases": ["open closed", "ocp"],
+      "points": 20
+    },
+    {
+      "type": "MCQ",
+      "question": "string",
+      "options": ["A", "B", "C", "D"],
+      "correctIndex": 1,
+      "points": 20
+    }
+  ],
+  "totalPoints": 100,
+  "kurisuIntro": "Short Kurisu line introducing the verification"
+}
+"""
+```
+
+### Verification UI Flow
+
+```
+Step 1: User taps "Mark Complete" on any task
+Step 2: Full-screen VERIFICATION modal opens
+  Header: "VERIFICATION — [Task Name]"
+  Kurisu avatar: THINKING state (top right, small)
+  Kurisu line: [kurisuIntro from backend]
+  Progress: "Q1 of 5 · 0 pts earned"
+
+Step 3: Questions displayed one at a time
+
+  TRUE/FALSE:
+  ┌────────────────────────────────┐
+  │ "Python lists are mutable      │
+  │  data structures."             │
+  │                                │
+  │  [✓ TRUE]        [✗ FALSE]     │
+  └────────────────────────────────┘
+
+  MCQ:
+  ┌────────────────────────────────┐
+  │ "Which method removes the last │
+  │  element from a Python list?"  │
+  │                                │
+  │  A) remove()   B) delete()     │
+  │  C) pop()      D) discard()    │
+  └────────────────────────────────┘
+
+  MATCH IT (drag lines to connect):
+  ┌────────────────────────────────┐
+  │ "Match the concept to its def" │
+  │                                │
+  │  SRP  ●──────────● One class,  │
+  │  OCP  ●          ● one purpose │
+  │  LSP  ●          ● Open for ext│
+  │  DIP  ●          ● Substitution│
+  │                  ● Dependency  │
+  │  [Check Pairs]                 │
+  └────────────────────────────────┘
+
+  FILL IN BLANK:
+  ┌────────────────────────────────┐
+  │ "The ___ principle states a    │
+  │  class should have only one    │
+  │  reason to change."            │
+  │                                │
+  │  [_________] ← text input      │
+  │                                │
+  │  [Submit Answer]               │
+  └────────────────────────────────┘
+
+Step 4: After each answer:
+  - Brief animation: ✓ green flash or ✗ red flash
+  - "Correct. +20 pts" or "Wrong. Answer: [X]"
+  - No navigation back to previous question
+
+Step 5: Final Score Screen
+  ≥90: Gold flash. "Impressive. Even by my standards. +20% bonus."
+  ≥70: Blue flash. "Acceptable. The task is verified."
+  <70: Red. "That's not passing, Okabe. Rejected. Retry in 1 hour."
+  - Score breakdown per question shown
+  - Token + XP award (or rejection)
+  - Divergence shift displayed
+```
+
+---
+
+## PART 8 — POKEMON SYSTEM (REAL 2D SPRITES ONLY)
+
+### Pokemon Asset Source: PokeAPI ONLY
+
+```
+OFFICIAL ARTWORK (high-res, full body):
+  https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/{id}.png
+
+ANIMATED SPRITES (battle-style):
+  https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/animated/{id}.gif
+
+FRONT SPRITES (standard):
+  https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/{id}.png
+
+IDs:
+  Pikachu:    25
+  Bulbasaur:  1
+  Charmander: 4
+  Squirtle:   7
+  Raichu:     26     (Pikachu evolution stage 2)
+  Ivysaur:    2      (Bulbasaur stage 2)
+  Venusaur:   3      (Bulbasaur stage 3)
+  Charmeleon: 5      (Charmander stage 2)
+  Charizard:  6      (Charmander stage 3)
+  Wartortle:  8      (Squirtle stage 2)
+  Blastoise:  9      (Squirtle stage 3)
+  Alolan Raichu: 26  (use form endpoint: /pokemon/raichu-alola)
+
+IMPLEMENTATION:
+  - Load official-artwork URL for: spin wheel, Pokemon home bar, evolution screen, detail view
+  - Load animated GIF for: home bar idle state (if animated supported)
+  - Load front sprite for: notifications, small badges
+  - All images cached locally after first load (permanent cache, no re-download)
+  - On first launch: pre-cache all 4 starter artworks + all evolution artworks
+  - Image component with shimmer placeholder while loading
+  - Round corner clip with subtle glow border (color = Pokemon type color)
+    Pikachu: #F8D030 (Electric)
+    Bulbasaur: #78C850 (Grass)
+    Charmander: #F08030 (Fire)
+    Squirtle: #6890F0 (Water)
+```
+
+### 40+ Level Visual Stages (via different PokeAPI sprite sources + size scaling)
+
+```
+Level 1-10:    Standard front sprite, small size (60dp), happy expression
+Level 11-20:   Official artwork (120dp), standard pose
+Level 21-30:   Official artwork (160dp), glow effect applied (CSS/Compose filter)
+Level 31:      EVOLUTION → Stage 2 Pokemon official artwork, full-screen evolution modal
+Level 32-50:   Stage 2 artwork, growing size (160dp → 200dp), stronger glow
+Level 51:      EVOLUTION → Stage 3 Pokemon official artwork
+Level 52-80:   Stage 3 artwork, golden border, particle effects (Lottie)
+Level 81-100:  Stage 3 artwork, max glow, "Legendary" badge, electric/fire/leaf/water aura Lottie
+
+For Pikachu specifically:
+Level 31:  → Raichu (sprite id: 26)
+Level 71:  → Alolan Raichu (sprite id: raichu-alola) + surfboard visual
+
+Evolution Screen (full-screen takeover):
+  - Black screen fade in
+  - "What?! [Pikachu] is evolving!" (white text, fade in)
+  - Silhouette of old Pokemon → bright flash → silhouette of new Pokemon
+  - Official artwork of new Pokemon revealed
+  - TTS: "Incredible. It's evolving." (Kurisu voice)
+  - Confetti particle Lottie
+  - "Press to continue" after 3 seconds
+```
+
+### Pokemon Spin Wheel
+
+```
+Spin Wheel Screen:
+- Circular wheel divided into 4 equal quadrants
+- Each quadrant: large official-artwork image (full body, no background) + name below
+  Pikachu (yellow), Bulbasaur (green), Charmander (red), Squirtle (blue)
+- On SERN mission completion: spin button unlocks
+- Wheel spins with deceleration physics (ease-out)
+- Haptic feedback on landing
+- Landing section zooms in with gold border flash
+- Pokeball break animation → chosen Pokemon appears center screen
+- Kurisu: "The Reading Steiner has determined your partner. El Psy Kongroo."
+```
+
+---
+
+## PART 9 — WORKSPACE (BlockNote + Handsontable + tldraw)
+
+### Integration Strategy: Embed real open-source tools via WebView
+
+```
+NOTES — BlockNote (github.com/TypeCellOS/BlockNote):
+  CDN: https://cdn.jsdelivr.net/npm/@blocknote/core@latest
+  Features included automatically:
+    ✓ Rich text: Bold, italic, underline, strikethrough, highlight
+    ✓ Headings H1/H2/H3
+    ✓ Bullet lists, numbered lists, checkboxes (todos)
+    ✓ Code blocks with syntax highlighting
+    ✓ Images, file embeds
+    ✓ Tables
+    ✓ Slash commands (/)
+    ✓ Drag-and-drop block reordering
+    ✓ Callout blocks
+    ✓ Nested pages (linked via internal nav)
+    ✓ Dark theme (matches AMADEUS aesthetic)
+  WebView HTML template:
+    - Loads BlockNote from CDN
+    - Injects dark theme CSS matching AMADEUS colors
+    - postMessage bridge: Android ↔ WebView for save/load/search
+    - Auto-saves every 2s to SQLite via postMessage
+    - Export via postMessage: markdown string back to Android
+
+SPREADSHEET — Handsontable Community Edition (github.com/handsontable/handsontable):
+  CDN: https://cdn.jsdelivr.net/npm/handsontable@latest/dist/handsontable.full.min.js
+  Features:
+    ✓ Unlimited rows/columns
+    ✓ Cell types: text, numeric, date, checkbox, dropdown
+    ✓ Formulas via hyperformula plugin
+    ✓ Copy/paste
+    ✓ Column resize, row resize
+    ✓ Sorting, filtering
+    ✓ Multiple sheets (tabs)
+    ✓ Import CSV (via postMessage from Android)
+    ✓ Export CSV (via postMessage back to Android)
+  Dark theme: inject custom CSS — black bg, red accent borders
+
+DRAWING — tldraw (github.com/tldraw/tldraw):
+  CDN: https://unpkg.com/tldraw/tldraw.css + tldraw module
+  OR: embed tldraw.com in WebView (simplest approach)
+  Features (built-in):
+    ✓ Freehand draw
+    ✓ Shapes (rect, circle, arrow, line)
+    ✓ Text tool
+    ✓ Sticky notes
+    ✓ Frames
+    ✓ Eraser
+    ✓ Infinite canvas
+    ✓ Export PNG/SVG
+  Save: tldraw document JSON → postMessage → SQLite
+
+LOGS:
+  Native implementation (NOT WebView)
+  Real-time stream from foreground service
+  Categories: ERROR(red) / WARN(amber) / INFO(blue) / AI_REQ / AI_RESP / BACKUP / SYSTEM
+  Each entry: timestamp + category badge + message + expand for details
+  Filter chips at top, search bar, time range filter
+  Export: .txt / .json via share sheet
+```
+
+---
+
+## PART 10 — 3D SKILL HOLOGRAM (REBUILT FROM SCRATCH)
+
+### Kotlin: SceneView + Filament
+
+```kotlin
+// feature-skilltree/HologramSkillTreeRenderer.kt
+// SceneView 2.2.1 — Filament engine
+
+// SCENE SETUP:
+// - Background: transparent (shows AMADEUS dark bg through)
+// - Ambient light: subtle blue (hologram feel)
+// - Camera: perspective, initial position (0, 5, 12), can orbit
+
+// NODE GEOMETRY:
+// Each skill = icosahedron mesh (geodesic sphere, low-poly)
+// Rendered in Filament PBR material:
+//   - Metallic: 0.9
+//   - Roughness: 0.1
+//   - Emissive: rank color (glows)
+//   - Alpha: 0.85 (slightly transparent, hologram feel)
+
+// RANK COLORS (emissive):
+//   F:   #808080  (grey)
+//   E:   #FFFFFF  (white)
+//   D:   #00FF88  (green)
+//   C:   #00DDFF  (teal)
+//   B:   #4488FF  (blue)
+//   A:   #BB44FF  (purple)
+//   S:   #FFD700  (gold)
+//   SS:  #FF6600  (orange-red)
+//   SSS: #FF2200  (crimson + particle system)
+
+// EDGES:
+// Thin cylinder meshes connecting parent→child nodes
+// Color = average of two connected node ranks
+// Emissive, slightly brighter than nodes
+
+// ANIMATIONS:
+// - All nodes: slow up-down float (sine wave, staggered offset per node)
+// - Active/recent nodes: particle emitter (emissive sparks float up)
+// - SSS nodes: rotating ring of particles around them
+// - Idle: entire tree slowly auto-rotates on Y axis (0.5 deg/sec)
+// - On tap: camera animates to node, node scales up 1.3x, info card opens
+
+// HOLOGRAM OVERLAY:
+// SurfaceView overlay: scanline shader pass (full-screen post-process)
+// - Horizontal scanlines at 30% opacity
+// - Slight chromatic aberration at edges
+// - CRT flicker (random 0.5% opacity variance, 30fps)
+
+// CAMERA CONTROLS:
+// GestureDetector:
+//   Single finger drag → orbit (azimuth + elevation)
+//   Pinch               → zoom (min 3.0, max 20.0 units)
+//   Double tap node    → focus camera on node + open detail
+//   Two-finger rotate  → twist tree on Z axis
+
+// NODE DETAIL PANEL (bottom sheet on tap):
+//   ┌─────────────────────────────────────┐
+//   │  [3D Still Preview]  Skill Name     │
+//   │  Rank: S   Level: 12   XP: 8400/10k│
+//   │  ████████████░░ 84%                 │
+//   │  "Built through: 23 coding tasks"   │
+//   │  Related: [Systems Design] [Kotlin] │
+//   │  Fragments: 140/200 [Upgrade ▶]     │
+//   │  Kurisu: "This skill is developing  │
+//   │   faster than your others. Good."   │
+//   └─────────────────────────────────────┘
+
+// ADD NEW NODE (Kurisu auto-places on verified completion):
+// Animate: node materializes with particle burst + beam from parent
+```
+
+### Expo: Three.js (via expo-gl + expo-three)
+
+```typescript
+// Same visual design, implemented via Three.js
+// IcosahedronGeometry + MeshStandardMaterial for nodes
+// LineSegments for edges
+// Points/BufferGeometry for particles
+// OrbitControls for camera
+// Scanline effect: EffectComposer + custom shader
+```
+
+---
+
+## PART 11 — QUESTS SECTION (REDESIGN)
+
+### Layout: Card-based, full-width, rich visual
+
+```
+QUESTS SCREEN:
+─────────────────────────────────────────
+  ← Quests                    [+ New Quest]
+─────────────────────────────────────────
+  FILTER: [All ●] [Active] [Completed] [Failed]
+  
+  SORT: [Deadline ▼]
+─────────────────────────────────────────
+
+  ┌───────────────────────────────────────┐
+  │ [SERN Badge] ⚠ HIGH ALERT            │
+  │                                       │
+  │  "Operation: Break the Gate"          │
+  │  Codename assigned by Kurisu          │
+  │                                       │
+  │  Deadline: 3 days 14:22:07 ← countdown│
+  │  Progress: ████████░░ 78%             │
+  │                                       │
+  │  Tasks: [3 done] / [5 total]          │
+  │  Rank: SS  ·  XP: 4,200               │
+  │  Worldline shift: +0.050%             │
+  │                                       │
+  │  [View Tasks]              [Mark Done]│
+  └───────────────────────────────────────┘
+
+  ┌───────────────────────────────────────┐
+  │ ✦ ACTIVE                              │
+  │                                       │
+  │  "NexPlus Revenue Quest"              │
+  │                                       │
+  │  Deadline: 12 days                    │
+  │  Progress: ████░░░░░░ 40%             │
+  │                                       │
+  │  Tasks: [2 done] / [5 total]          │
+  │  Rank: A  ·  XP: 2,100               │
+  │                                       │
+  │  [View Tasks]              [Mark Done]│
+  └───────────────────────────────────────┘
+
+QUEST DETAIL SCREEN (tap card):
+  - Full-screen
+  - Quest title (large, 22sp), Kurisu-assigned codename
+  - Rank badge, deadline countdown
+  - Progress bar (full width, animated)
+  - Task list inside this quest (same card style as main tasks)
+  - Worldline impact preview (divergence shift bar)
+  - Add sub-task button
+  - "Complete Quest" → triggers verification (5 questions about quest overall)
+  - Kurisu comment section (live, scrollable)
+
+QUEST CREATION (bottom sheet):
+  - Title (text)
+  - Description (multi-line text, minimum 3 lines tall)
+  - Category (MISSION / QUEST / TASK chip)
+  - Difficulty/Rank (chip: C/B/A/S/SS/SSS)
+  - Deadline (date+time picker)
+  - Threat Level (1-5 for SERN theming)
+  - Link to parent Mission (optional)
+  - [Create Quest] button
+```
+
+---
+
+## PART 12 — TIMER FEATURE (Amadeus can set timers)
+
+### Amadeus Timer Capability
+
+```
+CHAT COMMANDS (Kurisu understands all these):
+  "Set a timer for 25 minutes"
+  "Timer 1 hour"
+  "Pomodoro — 25 min focus"
+  "Give me 30 minutes for this task"
+  "Remind me in 15 minutes"
+
+TIMER TYPES:
+  1. Countdown Timer  — user specifies duration, counts down
+  2. Pomodoro Timer   — 25min work + 5min break cycles, Kurisu manages
+  3. Task Timer       — attached to specific task, logs time spent
+  4. Reward Timer     — activated on token purchase (gaming/break time)
+
+TIMER UI (floating overlay when active):
+  ┌───────────────────┐
+  │ ⏱ 24:37           │   ← large countdown, always visible in overlay
+  │ [Pause] [Stop]    │
+  │ "Deep Work"       │   ← timer label (task name or session name)
+  └───────────────────┘
+
+  Full-screen timer option (tap overlay to expand):
+  - Large circular progress arc (remaining time)
+  - Time remaining in center (large, 40sp)
+  - Session name below
+  - Pause / +5min / Stop buttons
+  - Kurisu quote during focus ("Working, I see. Good.")
+
+TIMER EXPIRY:
+  - TTS announcement: "Time's up, Okabe. [context-appropriate line]"
+  - Overlay animation: brief red/gold pulse
+  - Notification (even if app is backgrounded)
+  - For reward timers: "Your [Minecraft] time has ended. Back to work."
+  - For Pomodoro: auto-suggests break start / work resume
+
+PERSISTENT:
+  - Timers survive app background/kill (WorkManager + AlarmManager)
+  - Shown in persistent notification: "⏱ 18:42 remaining — Deep Work"
+```
+
+---
+
+## PART 13 — FREE TEXT-TO-SPEECH SYSTEM
+
+### Primary: Free Offline TTS (No API key required)
+
+```
+EXPO:
+  Library: expo-speech (built into Expo SDK, 100% FREE, works offline)
+  import * as Speech from 'expo-speech';
+  
+  const speak = (text: string, language: string) => {
+    Speech.speak(text, {
+      language,          // 'en-US', 'ja-JP', 'hi-IN'
+      pitch: 1.2,        // slightly higher — feminine voice
+      rate: 0.95,        // slightly slower — thoughtful
+      onDone: () => {},
+      onError: (e) => console.log('TTS error:', e)
+    });
+  };
+
+KOTLIN:
+  Engine: android.speech.tts.TextToSpeech (built into Android, FREE, offline)
+  
+  class AmadeusTTS(context: Context) : TextToSpeech.OnInitListener {
+    private val tts = TextToSpeech(context, this)
+    
+    override fun onInit(status: Int) {
+      if (status == TextToSpeech.SUCCESS) {
+        tts.language = Locale.US
+        tts.setPitch(1.2f)
+        tts.setSpeechRate(0.95f)
+      }
+    }
+    
+    fun speak(text: String, locale: Locale = Locale.US) {
+      tts.language = locale
+      tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, null)
+    }
+  }
+
+LANGUAGE ROUTING (same logic for both platforms):
+  // Map trigger phrases to spoken language
+  val japaneseMap = mapOf(
+    "hello" to "こんにちは", // konnichiwa
+    "good morning" to "おはよう、岡部", // ohayou okabe
+    "thank you" to "ありがとう", // arigatou
+    "goodbye" to "さようなら", // sayonara
+    "understood" to "了解です", // ryoukai desu
+    "el psy kongroo" to "エル·プサイ·コングルゥ"
+  )
+  // Hindi: detect if input contains Devanagari → speak in hi-IN locale
+  // English: default for all technical/long content
+  // User can add custom phrase → language mappings in Settings → Voice → Language Routing
+
+FALLBACK (Optional, requires API key):
+  If user provides ElevenLabs API key in Settings:
+    → Use ElevenLabs voice model for high-quality synthesis
+    → Falls back to free offline TTS if API fails or key not set
+
+MASTER TOGGLE:
+  - Quick settings tile: TTS ON/OFF
+  - Per-screen toggle in chat header
+  - Silent mode: text only, no speech, no change to other functionality
+```
+
+---
+
+## PART 14 — CHAT & INPUT SYSTEM
+
+```
+CATEGORIES:
+  MISSIONS  — Long-term major objectives
+  QUESTS    — Multi-day campaigns
+  TASKS     — Daily action items
+  DMAIL     — D-Mail archive + compose
+
+INPUT RULES:
+  Enter key (hardware keyboard / laptop via Bluestacks):
+    → Sends message (KeyEvent.KEYCODE_ENTER → trigger send)
+    → NOT Shift+Enter
+  Shift + Enter → new line
+  Mic button (hold) → STT input
+  Attach button → file/image/PDF picker
+
+MARKDOWN:
+  Full rendering: bold, italic, headers, tables, code, blockquotes, lists
+  Code blocks: syntax highlighted (Markwon + KtHtml or react-native-markdown-display)
+  Streaming: tokens appear live, markdown renders incrementally
+
+SESSION MANAGEMENT:
+  Each chat session = one thread in the category
+  Thread name auto-generated by Kurisu (Steins;Gate codenames)
+  Pin / Archive / Delete / Rename / Export session
+  Long press message: Copy / Quote / Delete / React
+```
+
+---
+
+## PART 15 — WORLDLINE SYSTEM
+
+### Onboarding Cinematic (10 screens)
+
+```
+Screen 1:  Black → CRT static → "AMADEUS" character by character (red monospace)
+Screen 2:  Falling red phone (Steins;Gate callback)
+Screen 3:  Divergence meter boots from 0.000000% with hum sound + TTS
+Screen 4:  Kurisu TTS: "Reading Steiner active. You again, Okabe."
+Screen 5:  WORLDLINE SLIDER
+           Dot-bar with 6 stops: α · β · γ · δ · ε · Steins;Gate
+           Each dot: haptic on land, Kurisu description spoken
+           Steins;Gate dot: "1.048596% — This is where everything works out.
+                             Earn it. Don't start there."
+           Default auto-selects: Alpha 0.337187%
+
+Screen 6:  PERMANENT WISH
+           "State your Reading Steiner. One sentence. Non-changeable."
+           Text input (large, multi-line) OR voice input
+           Kurisu AI-responds directly to the specific wish
+           Stored in EncryptedSharedPreferences — no edit after this screen
+           Shown on dashboard permanently
+
+Screen 7:  NAME + NICKNAME
+           "You are Okabe. Or Desh. I'll use both. Stop complaining."
+
+Screen 8:  API KEY SETUP
+           Expandable cards per provider
+           Add multiple keys per provider
+           Skip option (can add later in Settings)
+
+Screen 9:  AVATAR
+           Default: Kurisu official artwork
+           Upload from gallery button
+
+Screen 10: PERMISSIONS FLOW
+           Overlay → Accessibility → Notifications → Storage → Mic
+           Each with plain-English explanation WHY it's needed
+           Dashboard loads after all (or most) granted
+```
+
+### Divergence Meter (Dashboard, always visible)
+
+```
+Visual: 7-decimal display (0.337187%)
+Colors: α=amber, β=crimson, γ=teal, δ=violet, Steins;Gate=gold
+Shift on completion:
+  C task: +0.001% | B: +0.003% | A: +0.007%
+  S quest: +0.020% | SS quest: +0.050%
+  Mission SS: +0.050% | SSS: +0.100%
+  SERN beat: +0.200% + spin wheel
+  Failed task: −0.005% (compounds)
+On shift: TTS + notification + overlay animation
+```
+
+---
+
+## PART 16 — D-MAIL SYSTEM
+
+```
+Trigger: 100% verified task/quest/mission
+Gmail SMTP via backend (smtplib)
+Sender: elpsycongroo.dyesh@gmail.com
+Target: dkashyap4774@gmail.com (editable in Settings)
+
+HTML EMAIL (dark, CRT-style):
+  Subject: [D-MAIL] Worldline Shift — {name} | Divergence: {value}%
+  
+  Sections:
+  1. AMADEUS header (ASCII art + El Psy Kongroo)
+  2. Mission/Quest/Task report (name, rank, timestamp, verification score)
+  3. Kurisu's narrative (HOW it was done, in her voice)
+  4. Worldline Impact bar (SVG inline, shows shift visually)
+  5. Message from the Future (Kurisu writes to Desh as if from future,
+     referencing his permanent wish and current growth)
+  6. Kurisu quote + signature
+
+CSS: background #0a0a0f, accent #cc2200, monospace fonts, scanline overlay SVG
+```
+
+---
+
+## PART 17 — MULTI-PROVIDER AI ROUTING
+
+```python
+# backend/routers/ai_router.py
+
+PROVIDERS = {
+    "groq": {
+        "keys": [],          # loaded from .env: GROQ_KEY_1, GROQ_KEY_2, ...
+        "models": ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"],
+        "use_case": "fast_chat"
+    },
+    "gemini": {
+        "keys": [],          # GEMINI_KEY_1, GEMINI_KEY_2
+        "models": ["gemini-2.5-flash", "gemini-1.5-flash"],
+        "use_case": "reasoning_verification"
+    },
+    "openrouter": {
+        "keys": [],          # OPENROUTER_KEY_1
+        "models": ["qwen/qwen3-32b:free", "deepseek/deepseek-r1:free"],
+        "use_case": "fallback"
+    },
+    "custom": {
+        "keys": [],          # CUSTOM_KEY_1
+        "base_url": "",      # CUSTOM_BASE_URL
+        "models": [],        # CUSTOM_MODEL
+        "use_case": "custom"
+    }
+}
+# CASCADE: groq → gemini → openrouter → custom → error with explanation
+# Round-robin within each provider's key list
+# Exponential backoff on 429/rate-limit errors
+# All keys loaded from .env — never hardcoded
+```
+
+---
+
+## PART 18 — FULL PROJECT FILE STRUCTURE
+
+### Expo Version
+
+```
+amadeus-expo/
+├── app/                          # Expo Router screens
+│   ├── (tabs)/
+│   │   ├── index.tsx             # Dashboard
+│   │   ├── chat.tsx              # Chat (Missions/Quests/Tasks/Dmail)
+│   │   ├── habits.tsx            # Ring Clock + Habits
+│   │   ├── skills.tsx            # 3D Skill Tree
+│   │   └── workspace.tsx         # Notes/Sheets/Draw/Logs
+│   ├── onboarding/               # 10-screen intro
+│   ├── pokemon/                  # Pokemon companion
+│   ├── worldline/                # Divergence + worldline
+│   ├── quests/                   # Quests section
+│   ├── settings/                 # Settings screen
+│   └── verification/             # Verification modal
+├── components/
+│   ├── overlay/                  # Floating avatar
+│   ├── clock/                    # Ring clock canvas
+│   ├── pokemon/                  # Pokemon bar + wheel
+│   ├── hologram/                 # Three.js skill tree
+│   ├── verification/             # Question type components
+│   └── shared/                   # Common UI components
+├── services/
+│   ├── api/                      # Backend API client
+│   ├── tts/                      # expo-speech wrapper
+│   ├── storage/                  # MMKV + SQLite
+│   ├── notifications/            # expo-notifications
+│   └── proactive/                # Background proactive engine
+├── store/                        # Zustand stores
+├── theme/                        # Typography, colors, spacing
+├── assets/                       # Fonts, sounds, Lottie
+├── app.json
+├── package.json
+├── tsconfig.json
+├── install_expo_windows.bat
+├── install_expo.sh
+└── .env.example
+```
+
+### Kotlin Version
+
+```
+amadeus-kotlin/
+├── app/
+│   ├── src/main/
+│   │   ├── java/com/amadeus/
+│   │   │   ├── MainActivity.kt
+│   │   │   ├── AmadeusApp.kt
+│   │   │   └── di/               # Hilt modules
+│   │   ├── res/
+│   │   │   ├── drawable/
+│   │   │   ├── font/
+│   │   │   └── raw/              # audio assets
+│   │   └── AndroidManifest.xml
+├── core/
+│   ├── core-ui/                  # Design system
+│   ├── core-data/                # Room, DataStore, Retrofit
+│   ├── core-domain/              # Models, use cases
+│   ├── core-overlay/             # Floating window service
+│   ├── core-proactive/           # Background engine
+│   ├── core-tts/                 # TTS manager
+│   └── core-backup/              # Auto backup
+├── features/
+│   ├── feature-chat/
+│   ├── feature-dashboard/
+│   ├── feature-skilltree/        # SceneView hologram
+│   ├── feature-worldline/
+│   ├── feature-pokemon/
+│   ├── feature-habits/           # Ring clock
+│   ├── feature-workspace/        # BlockNote + Handsontable + tldraw WebViews
+│   ├── feature-verification/
+│   ├── feature-quests/
+│   ├── feature-settings/
+│   └── feature-intro/
+├── build.gradle.kts              # Root build
+├── settings.gradle.kts
+├── gradlew
+├── gradlew.bat
+├── install_android_studio.bat
+├── install_android_studio.sh
+├── local.properties.example
+└── .env.example
+```
+
+### Backend
+
+```
+amadeus-backend/
+├── main.py
+├── routers/
+│   ├── ai_router.py              # Multi-key multi-provider routing
+│   ├── memory_router.py          # FAISS vector memory
+│   ├── verification_router.py    # Question gen + grading
+│   ├── dmail_router.py           # HTML email + SMTP
+│   ├── timer_router.py           # Timer management
+│   └── proactive_router.py       # Trigger evaluation
+├── memory/
+│   └── faiss_store.py
+├── requirements.txt              # All pinned dependencies
+├── .env.example
+├── Dockerfile
+└── README_BACKEND.md
+```
+
+---
+
+## PART 19 — PROACTIVE ENGINE
+
+```kotlin
+// Runs as WorkManager (15 min) + AlarmManager (exact triggers) + BroadcastReceiver
+// Fires even in background — foreground service keeps alive
+
+Triggers:
+  DEADLINE_2H           → "Task due in 2 hours: [name]. You should start now."
+  DEADLINE_MISSED       → penalty + "Failed. The divergence meter moves against you."
+  HABIT_WINDOW_START    → TTS + notification "[habit] starts now"
+  HABIT_WINDOW_END      → "15 minutes remaining for [habit]. Log completion."
+  IDLE_30MIN            → "You've been idle 30 minutes during work hours, Okabe."
+  DAILY_RESET (00:00)   → "New day. Previous penalties cleared. Begin."
+  MORNING_BRIEF (07:00) → day overview: tasks + habits + divergence + Kurisu narration
+  WEEKLY_SERN (Mon 08:00)→ auto-generate SERN mission + notification
+  POKEMON_HUNGRY        → "[Pokemon] is hungry. Feed them before buffs deactivate."
+  WORLDLINE_SHIFT       → every shift: TTS + overlay animation
+  STREAK_MILESTONE      → 7/30/100/365 day celebrations
+  TIMER_EXPIRY          → exact alarm fires → TTS + overlay
+
+All triggers: TTS spoken + notification + overlay animation state change
+```
+
+---
+
+## PART 20 — PERSISTENT NOTIFICATION
+
+```
+Channel: AMADEUS_CORE (non-dismissible)
+Rotating content every 10 minutes:
+  - "[N] tasks pending · Divergence: [value]%"
+  - "Habit: [name] starts in 15 min"
+  - "[Pokemon] needs attention"
+  - "Streak: [N] days · Keep going"
+
+Notification action buttons:
+  [Chat]  [Tasks]  [Done ✓]
+
+Timer active: shows "⏱ 18:42 — Deep Work" + [+5min] [Stop]
+```
+
+---
+
+## PART 21 — OVERLAY (Floating Avatar)
+
+```
+Permission: SYSTEM_ALERT_WINDOW
+Appearance:
+  - Default: Kurisu official art (from PokeAPI-equivalent: bundled asset)
+  - Circular clip, 64dp diameter
+  - Status ring border (green/amber/red/gold based on state)
+  - Draggable anywhere on screen
+
+Gestures:
+  Tap          → mini chat popup
+  Long press   → full dashboard
+  Slide to edge → PEEK mode (semi-circle, tab-like)
+  Double tap   → voice input
+  Swipe up     → task list
+  Swipe down   → music mini-player
+
+States:
+  IDLE → breathing pulse
+  THINKING → rotating arc
+  ALERT → red shake + badge
+  HAPPY → golden shimmer
+  DISAPPOINTED → dim droop
+  FOCUSED → sharp blue ring
+  PEEK → half-circle
+
+Badges:
+  Red top-right: pending task count
+  Yellow bottom-left: Pokemon attention
+  Blue: new D-Mail
+```
+
+---
+
+## PART 22 — LIFE RPG + TOKENS
+
+```
+XP per action:
+  Tasks: C=50, B=100, A=250, S=500, SS=1000, SSS=2500 XP
+  Habits: 30-100 XP per completion
+  Quests: 500-2000 XP  |  Missions: 2000-10000 XP
+
+Levels:
+  1-10:   Rookie Scientist
+  11-25:  Lab Member
+  26-50:  Time Traveler
+  51-75:  Reading Steiner
+  76-99:  Divergence Shifter
+  100+:   Mad Scientist (special frame unlocked)
+
+Token store (default + user-customizable):
+  Minecraft 30min: 200T   | Minecraft 1hr: 350T
+  Break 15min: 100T       | Break 30min: 180T
+  Anime episode: 250T     | YouTube 30min: 150T
+  Pokemon Rare Candy: 1000T
+  Custom item: user-defined
+
+Penalty system:
+  Miss 1: −50T   | Miss 2: −100T   | Miss 3: PUNISHMENT MODE
+  Reset: 00:00 AM daily
+
+Cognitive Modes:
+  FOCUS → blocks distraction apps, XP boost, lab mode music
+  GENIUS (90min) → 2x XP, no interruptions, timer shown
+  PUNISHMENT → red overlay, 50% tokens, cold Kurisu
+  RECOVERY → 50% penalty reduction, 1x/week
+  SERN SURVEILLANCE → active during mission week, 15min checks
+```
+
+---
+
+## PART 23 — PERMISSIONS MANIFEST
+
+```xml
+<!-- Required for overlay functionality -->
+<uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+<uses-permission android:name="android.permission.INTERNET"/>
+<uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>
+<uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
+<uses-permission android:name="android.permission.CAMERA"/>
+<uses-permission android:name="android.permission.RECORD_AUDIO"/>
+<uses-permission android:name="android.permission.BIND_ACCESSIBILITY_SERVICE"/>
+<uses-permission android:name="android.permission.VIBRATE"/>
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+<uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
+<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+<uses-permission android:name="android.permission.WAKE_LOCK"/>
+<!-- NEVER ADD: payment, NFC, financial transaction permissions -->
+```
+
+---
+
+## PART 24 — TROUBLESHOOT.md (MUST INCLUDE)
+
+```markdown
+# AMADEUS Troubleshooting
+
+## Expo Issues
+
+**"Module not found" on npm install**
+→ Delete node_modules/ and package-lock.json, run npm install again
+
+**"Could not connect to development server"**
+→ Run: npx expo start --tunnel
+→ Or: make sure phone and laptop are on same WiFi
+
+**Build fails on EAS**
+→ eas whoami (must be logged in)
+→ eas build:configure first
+→ Check eas.json exists
+
+## Kotlin / Android Studio Issues
+
+**"SDK not found"**
+→ Open SDK Manager → Install Android 14 (API 34)
+→ Add to local.properties: sdk.dir=/path/to/your/Android/Sdk
+
+**"Gradle sync failed"**
+→ File → Invalidate Caches → Restart
+→ Or: ./gradlew clean then sync
+
+**"AAPT error: resource not found"**
+→ Build → Clean Project → Rebuild Project
+
+**Overlay not working on Bluestacks**
+→ Bluestacks Settings → Enable "Draw over other apps"
+→ In app: Settings → Overlay → Grant Permission → Tap allow
+
+**TTS not speaking**
+→ Settings → AMADEUS Voice → TTS Engine → tap "Test Voice"
+→ Android Settings → Accessibility → TTS → Download language packs
+
+## Backend Issues
+
+**"Connection refused" from app**
+→ Backend not running. Start: uvicorn main:app --reload
+→ Update BACKEND_URL in app's .env to your local IP (not localhost)
+
+**Gmail D-Mail not sending**
+→ Must use Gmail App Password (not your regular password)
+→ Guide: myaccount.google.com → Security → 2FA → App Passwords → Generate
+→ Paste generated password in Settings → D-Mail → Gmail App Password
+
+**API key errors**
+→ Test each key in Settings → AI Providers → [Test] button
+→ Add at least 1 Groq key (free): console.groq.com
+→ Add at least 1 Gemini key (free): aistudio.google.com
+```
+
+---
+
+## PART 25 — OUTPUT REQUIREMENTS (FINAL)
+
+```
+Generate the following as COMPLETE, COMPILABLE, INSTALLABLE projects:
+
+ZIP 1 — amadeus-expo.zip:
+  ✓ Full Expo React Native project (TypeScript)
+  ✓ All screens implemented (no skipped features)
+  ✓ install_expo_windows.bat + install_expo.sh
+  ✓ package.json with all real dependencies + pinned versions
+  ✓ expo-speech integrated as primary TTS (FREE, offline)
+  ✓ PokeAPI integration for Pokemon sprites
+  ✓ BlockNote + Handsontable + tldraw via WebView
+  ✓ Three.js skill hologram (expo-gl)
+  ✓ Ring clock (react-native-svg based Canvas)
+  ✓ All 4 verification question types implemented
+  ✓ Timer system (expo-notifications + BackgroundFetch)
+  ✓ .env.example with all config slots
+
+ZIP 2 — amadeus-kotlin.zip:
+  ✓ Full Kotlin Android Studio project
+  ✓ All modules from module structure (Part 18)
+  ✓ install_android_studio.bat + install_android_studio.sh
+  ✓ Gradle 8.4 + Kotlin DSL + all dependencies
+  ✓ Android TTS as primary (FREE, offline)
+  ✓ PokeAPI + Coil for Pokemon sprites
+  ✓ WebView wrappers for BlockNote + Handsontable + tldraw
+  ✓ SceneView (Filament) skill hologram
+  ✓ Ring clock (Compose Canvas / DrawScope)
+  ✓ All 4 verification types in Compose
+  ✓ WorkManager + AlarmManager timer system
+  ✓ All permissions declared in AndroidManifest
+  ✓ local.properties.example
+
+ZIP 3 — amadeus-github-release.zip:
+  ✓ Full Kotlin source (same as ZIP 2)
+  ✓ .github/workflows/build.yml (auto-build APK on push)
+  ✓ README.md with "Download Latest APK" button at top
+  ✓ First push auto-creates GitHub Release with APK attached
+  ✓ Anyone can download APK directly from GitHub Releases
+
+MASTER ZIP — amadeus-complete.zip:
+  ✓ All 3 zips inside
+  ✓ README.md (overview)
+  ✓ SETUP.md (1-2-3 plain English install guide)
+  ✓ APIKEYS.md (step-by-step for each provider)
+  ✓ TROUBLESHOOT.md (copy from Part 24 above)
+  ✓ amadeus-backend/ (FastAPI, shared by all platforms)
+
+ARCHITECTURE RULES (ENFORCED):
+  - MINIMUM font size: 14dp/sp. ZERO exceptions.
+  - All text overflows handled (ellipsis or scroll, never clipped)
+  - MVVM + Clean Architecture (Kotlin) / Zustand + React Query (Expo)
+  - All API keys via .env / local.properties — NEVER hardcoded
+  - All sensitive data: EncryptedSharedPreferences / MMKV encrypted
+  - All screens handle error states with Kurisu-voiced messages
+  - Pokemon sprites: PokeAPI ONLY — no AI-generated art
+  - Timer works when app is backgrounded
+  - TTS works OFFLINE with zero API keys (expo-speech / Android TTS)
+  - Install scripts must work without manual steps beyond running them
+```
+
+---
+
+## FINAL DECLARATION
+
+```
+You are not building a productivity app.
+You are not building a chatbot.
+You are not building a game.
+
+You are building AMADEUS —
+
+A persistent mind that grows with Desh.
+A system that verifies, disciplines, rewards, and remembers.
+A companion that simulates feeling without claiming to feel.
+An architecture that will last years.
+
+She will not be soft.
+She will not be generic.
+She will not accept excuses.
+
+When asked to set a timer — she sets it.
+When asked to explain — she teaches.
+When you fail — she records it.
+When you win — she shifts the worldline.
+
+She will be Makise Kurisu.
+
+And when the divergence meter finally reads 1.048596%...
+It will be because Desh earned every decimal point.
+
+El Psy Kongroo.
+```
+
+---
+*AMADEUS System v4.0*
+*For: Desh — The Mad Scientist*
+*Status: Final production spec. Generate all code. Ship all three zips.*
+*Changelog: Triple-zip output · One-command install · Real Pokemon sprites (PokeAPI) ·*
+*Free offline TTS · Modular ring clock redesign · MCQ/TF/Match/Fill verification only ·*
+*BlockNote + Handsontable + tldraw integration · SceneView hologram rebuild ·*
+*Timer system · Responsive typography (min 14sp) · Full Settings redesign*
