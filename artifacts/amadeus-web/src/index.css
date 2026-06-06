@@ -96,21 +96,28 @@
   z-index: 9999;
 }
 
-/* Chat bubble styles */
+/* Chat bubble styles — Classified design */
 .bubble-user {
-  background: hsl(195 100% 50% / 0.12);
-  border: 1px solid hsl(195 100% 50% / 0.3);
-  border-radius: 16px 16px 4px 16px;
+  background: hsl(195 90% 40%);
+  border-radius: 12px 12px 2px 12px;
+  color: hsl(200 60% 7%);
+  font-weight: 500;
+  box-shadow: 0 2px 16px hsl(195 100% 50% / 0.2);
 }
 .bubble-kurisu {
-  background: hsl(228 15% 11%);
-  border: 1px solid hsl(220 15% 20%);
-  border-radius: 16px 16px 16px 4px;
+  background: hsl(222 28% 9%);
+  border: 1px solid hsl(215 30% 16%);
+  border-left: 2px solid hsl(195 100% 50% / 0.6);
+  border-radius: 2px 12px 12px 12px;
 }
 .bubble-system {
-  background: hsl(350 80% 55% / 0.08);
-  border: 1px solid hsl(350 80% 55% / 0.2);
-  border-radius: 8px;
+  background: hsl(195 100% 50% / 0.05);
+  border: 1px solid hsl(195 100% 50% / 0.12);
+  border-radius: 100px;
+  font-family: var(--app-font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  color: hsl(195 100% 50% / 0.5);
 }
 
 /* Animated streaming cursor */
