@@ -9,8 +9,8 @@ import { formatDivergence } from "@/lib/worldline";
 const NAV = [
   { to: "/", icon: MessageCircle, label: "Chat" },
   { to: "/hub", icon: Home, label: "Hub" },
-  { to: "/tasks", icon: CheckSquare, label: "Tasks" },
-  { to: "/timeline", icon: Clock, label: "Timeline" },
+  { to: "/tasks", icon: CheckSquare, label: "Quests" },
+  { to: "/timeline", icon: Clock, label: "Habits" },
   { to: "/stats", icon: BarChart2, label: "Stats" },
   { to: "/pokemon", icon: Gamepad2, label: "Companion" },
   { to: "/timer", icon: Timer, label: "Timer" },
@@ -41,11 +41,11 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-4 border-b border-[hsl(var(--sidebar-border))]">
         <div>
-          <div className="font-mono font-bold text-[hsl(var(--primary))] text-glow-cyan text-sm tracking-widest">AMADEUS</div>
+          <div className="font-bold text-[hsl(var(--foreground))] text-sm tracking-widest">AMADEUS</div>
           <div className="text-[10px] text-[hsl(var(--muted-foreground))] font-mono">{formatDivergence(worldline.divergence)}</div>
         </div>
         <div className="flex items-center gap-1">
-          <span className="text-xs font-mono text-amber-400">{economy.tokens}t</span>
+          <span className="text-xs font-semibold" style={{ color: "#e63946" }}>{economy.tokens}t</span>
           {onClose && (
             <button onClick={onClose} className="p-1 text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] ml-1">
               <X size={14} />
@@ -65,7 +65,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
       <div className="border-t border-[hsl(var(--sidebar-border))] px-3 py-2 max-h-40 overflow-y-auto">
         <div className="flex items-center justify-between mb-1">
           <span className="text-[10px] text-[hsl(var(--muted-foreground))] font-mono uppercase tracking-wide">Sessions</span>
-          <button onClick={createSession} className="text-[hsl(var(--primary))] hover:opacity-80 text-xs">+</button>
+          <button onClick={createSession} style={{ color: "#e63946" }} className="hover:opacity-80 text-xs">+</button>
         </div>
         {sessions.slice(0, 8).map((s) => (
           <div

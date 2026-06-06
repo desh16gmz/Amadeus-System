@@ -27,7 +27,7 @@ function Layout({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <div className="flex h-screen overflow-hidden bg-[hsl(var(--background))] scanlines">
+    <div className="flex h-screen overflow-hidden bg-[hsl(var(--background))]">
       {/* Desktop sidebar */}
       {!isMobile && <Sidebar />}
 
