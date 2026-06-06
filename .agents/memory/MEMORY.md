@@ -1,0 +1,1 @@
+- [AMADEUS web port conventions](amadeus-web-conventions.md) — amadeus-web uses wouter (not react-router-dom), port 22223, BASE_PATH=/amadeus-web/, all state in localStorage.
