@@ -35,3 +35,9 @@ id = "Mi874HWtK9jIn5ZeTUaoM"
 uri = "file://amadeus-complete.zip"
 type = "unspecified"
 title = "amadeus-complete.zip — all 111 project files (2.2 MB)"
+
+[[outputs]]
+id = "9iz0qCDMippG1F7FpS4lv"
+uri = "file://amadeus-web.zip"
+type = "unspecified"
+title = "AMADEUS Web — Source + Launch Scripts"
