@@ -16,16 +16,16 @@ title = "generated_image"
 id = "7c_hmq0EbZ5J0YktAFcBw"
 uri = "file://amadeus-expo.zip"
 type = "unspecified"
-title = "amadeus-expo.zip — Expo App + Install Scripts"
+title = "amadeus-expo.zip — Expo source + install scripts (2.2 MB)"
 
 [[outputs]]
 id = "8oshieFIGV2KmKQ35XcAV"
 uri = "file://amadeus-kotlin.zip"
 type = "unspecified"
-title = "amadeus-kotlin.zip — Kotlin Android + Build Scripts"
+title = "amadeus-kotlin.zip — Android/Kotlin stub + GitHub Actions (50 KB)"
 
 [[outputs]]
 id = "REPP7-UCqmd6SE50xGABq"
 uri = "file://amadeus-github-release.zip"
 type = "unspecified"
-title = "amadeus-github-release.zip — GitHub-Ready Repo (Auto-APK)"
+title = "amadeus-github-release.zip — GitHub release bundle (46 KB)"
