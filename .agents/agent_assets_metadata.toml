@@ -29,3 +29,9 @@ id = "REPP7-UCqmd6SE50xGABq"
 uri = "file://amadeus-github-release.zip"
 type = "unspecified"
 title = "amadeus-github-release.zip — GitHub release bundle (46 KB)"
+
+[[outputs]]
+id = "Mi874HWtK9jIn5ZeTUaoM"
+uri = "file://amadeus-complete.zip"
+type = "unspecified"
+title = "amadeus-complete.zip — all 111 project files (2.2 MB)"
