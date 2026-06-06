@@ -47,3 +47,9 @@ id = "Bpa2np1Op31Rc4Zti7PmC"
 uri = "file://amadeus-web-site.zip"
 type = "unspecified"
 title = "AMADEUS Website — Static Build (1.4 MB)"
+
+[[outputs]]
+id = "lCkYmkLD-kj2eEjpuT6A2"
+uri = "file://amadeus-expo-web.zip"
+type = "unspecified"
+title = "AMADEUS — Expo Web Export (6.9 MB)"
