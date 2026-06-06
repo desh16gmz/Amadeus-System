@@ -41,3 +41,9 @@ id = "9iz0qCDMippG1F7FpS4lv"
 uri = "file://amadeus-web.zip"
 type = "unspecified"
 title = "AMADEUS Web — Source + Launch Scripts"
+
+[[outputs]]
+id = "Bpa2np1Op31Rc4Zti7PmC"
+uri = "file://amadeus-web-site.zip"
+type = "unspecified"
+title = "AMADEUS Web — Static Site (137 KB)"
